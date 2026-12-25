@@ -2,9 +2,12 @@
 
 [Boot and recovery](README.md) · [TA/oracle work plan](ta-oracle-workplan.md) · [fw_verify oracle](on-device-fw-verify-oracle.md) · [Mini 4 Pro TEE chain](mini4pro-tee-and-bootloader.md) · [Crypto containers](crypto-and-containers.md)
 
-**Status:** Track D, static inventory (2026-12-25) plus one read-only G2 live
-probe. No TA commands, `fw_util_load`, `dji_fw_verify` oracle runs, writes,
-service restarts or other ADB devices were touched. No serials, keys or
+**Status:** Track D, static inventory (2026-12-25) plus live read-only
+baselines on G2, G3 and N3. G2 had a read-only node/hash probe; G3 `38460` and
+N3 `1300`/build `38448` match their static TA/client hashes and also had
+read-only keyrepo `0x41` (G3) and `0x41`/`0x43` (N3) probes plus own-package
+`dji_fw_verify` oracle runs. No `fw_util_load`, malformed TA calls, keyrepo
+writes, `/dev/mem` writes or service stops were performed. No serials, keys or
 host-specific paths are reproduced; only UUIDs, sizes, container metadata and
 SHA-256 hashes are cited.
 
@@ -38,6 +41,13 @@ SHA-256 hashes are cited.
   have identical SHA-256 values. Root ADB is active, `/dev/tee0`,
   `/dev/teepriv0`, `/dev/tzasc`, `/dev/ion`, `/dev/fmem` and `/dev/mem` exist,
   and `tee-supplicant` is running. No TA operation was performed.
+- **Live G3 `1600` and N3 `1300` exact-match static `1600`/`1300` hashes.**
+  G3 `38460` (`10.00.67.17`) and N3 `38448` (`10.00.67.15`, slot 2) both have
+  `tee-supplicant` running, `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/tzlog`/
+  `/dev/ion`/`/dev/fmem`/`/dev/mem`, empty `/data/tee`, and read-only keyrepo
+  queries returning `0xffffffff` origin 4 (no keyrepo image). N3's live
+  `1300` TA/client SHA-256 values match the static `1300` row exactly; both
+  devices also passed own-package `dji_fw_verify` oracle runs.
 - **O4 Air Unit and SDR2 have no extracted `/vendor/ta` or client-library
   files in the local artifact set.** O4 has only an encrypted `0802`/`E3T`
   `PRAK`/`UFIE` package and a prior live report of four OP-TEE TAs in
@@ -197,7 +207,9 @@ ION and memory-isolation symbols present, not a full kernel `.config`.
 
 ---
 
-## 6. Live G2 read-only probe (2026-12-25)
+## 6. Live read-only probes (2026-12-25)
+
+### Live G2 read-only probe
 
 Only one ADB device was attached. It was confirmed as the bench G2 **before**
 running the remaining read-only commands; the serial selector is intentionally
@@ -251,13 +263,54 @@ No extra `/vendor/ta` file beyond the two UUID-named TAs was listed.
 
 ---
 
+### Live N3 `1300`/build `38448` read-only + oracle + keyrepo probe (2026-12-25)
+
+Stock Enforcing N3 (`e3t_zv300`, build `38448`, `10.00.67.15`, slot 2,
+`boot_id` `9545f76b-364e-44f5-8868-89c9bd4b8945`, kernel
+`5.4.123-rt59-g4d0cc6697013-ab38448`) was reached with root ADB via the
+documented DCS tar traversal path (all exploit hooks/scripts/tar cleaned
+afterwards; no `/vendor`/`/system` write).
+
+| Path | Size (B) | SHA-256 | Static `01.00.1300` match |
+|---|---:|---|---|
+| `/vendor/ta/09db16c0-873b-4fed-b87ea5d2b86293a2.ta` | 203,296 | `b3427fa8869779b3dfdfb846603aed7efb47f6324dab290c04b2e439848d8793` | exact |
+| `/vendor/ta/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta` | 284,384 | `9f759da198488e01dc4ae950c30caca4d69a26a1e3c8be7b308570a69d96bb4e` | exact |
+| `/system/bin/dji_fw_verify` | 7,584 | `136476ac4e94c119eade1e71d1160f8a5520bd6c7cac6168cd7b5808e2efa458` | exact |
+| `/system/lib64/libfw_util.so` | 12,760 | `17a17ac5e334ab985685242a882959815d6d1b599fe5b46d1c581213d8b78afa` | exact |
+| `/system/lib64/libfw_util_ca.so` | 14,208 | `e034d4bcbdc5c3ea00f22f39274334da778ea8f4750cd34c0966d32fc831453e` | exact |
+| `/system/lib64/libamt_util.so` | 77,344 | `d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a` | exact |
+| `/system/lib64/libteec.so` | 12,840 | `858cb17e4c135c67b2e4305ce9951956ad1fa64af46fcc84ff0f1078004f6dc8` | exact |
+
+Live TEE/device inventory under `dji_services` (`u:r:dji_services:s0`,
+`Enforcing`, `tee-supplicant` PID 893): `/dev/tee0` `248:0`,
+`/dev/teepriv0` `248:16`, `/dev/tzlog` `242:0`, `/dev/tzasc` `10:116`,
+`/dev/ion`, `/dev/fmem`, `/dev/mem`; `/proc/devices` lists `tee` major 248,
+`tzlog` 242, `fmem` 241; `/data/tee` is empty; no `/dev/rpmb` node. `/dev/tzlog`
+reports OP-TEE 3.2.0 (`tos f300a6ea icc 9b94666 e3t 4bd1b71e`) and
+`anti-rollback values: 0xdc610000`; dmesg shows OP-TEE revision 3.2 initialized
+and TZASC ports 0–6 configured (9 regions each), with no panic.
+
+Read-only keyrepo probes via `libamt_util.so` returned the clean absent-image
+error on both commands:
+
+| Cmd | Client wrapper | Result |
+|---|---|---|
+| `0x41` | `dji_keyrepo_read_pack_version` | `TEEC_InvokeCommand failed with code 0xffffffff origin 0x4`, rc `-1`, `out` unchanged `0xdeadbeef` |
+| `0x43` | `dji_keyrepo_get_key_length("odji_probe", 0, &out)` | same `0xffffffff` origin 4, rc `-1`, `out` unchanged `0xdeadbeef` |
+
+`tee-supplicant` PID 893 and UI stayed alive; boot_id/slot unchanged. The
+own-package `dji_fw_verify` oracle results for this `1300` build are in
+[`on-device-fw-verify-oracle.md`](on-device-fw-verify-oracle.md).
+
+---
+
 ## 7. Live accessibility and oracle status by device
 
 | Device | Live probe in this pass | Prior documented live accessibility | Oracle / TA status |
 |---|---|---|---|
 | **G2 / `ZV900`** | **Yes (read-only):** root ADB, both TAs visible, TEE/ION/TZASC/`/dev/mem`/`/dev/fmem` nodes, `tee-supplicant` running; hashes match static `01.12` | G2 `01.12`/build `19109` root ADB; `01.10`/`01.12` live trees; Pigeon rootfs | Stock `dji_fw_verify` oracle live for `2803` and all 15 ZV900 `2805` modules (prior work, [oracle doc](on-device-fw-verify-oracle.md)); fw_util TA `09db…`; keyrepo TA `e91c…`; no keyrepo pack; direct `fw_util_load` on `ss_dsp0.fw` caused OP-TEE panic/reset and remains forbidden |
 | **G3 / `ZV902`** | **Yes (read-only + own-package oracle):** build `38460`/`10.00.67.17`, root `su:s0`, Permissive; TA/client hashes match static `1600`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 601 | Prior `1400`/`1600` live: OP-TEE 3.2 initialized, `tee-supplicant` running on SD-OS `1600`; live `1600` tree pulled | G3 own `1403` (`67,652 B`, MD5 `2c227b4b35c0cbba261ce7ea2de0afd1`) and `2803` (`145,944 B`, MD5 `3394e7dfb5ab7ba0ce183d9a60bca71a`) `dji_fw_verify` oracles live-verified (both match cfg `md5_unsign`); G3 rejects G2 `E3T`/`UFIE` modules with `0xFFFF0007`; keyrepo `0x41` read-only returned `0xffffffff` origin 4 (no image); fw_util `09db…` and keyrepo/AMT `e91c…` present; no malformed TA calls |
-| **N3 / `ZV300`** | No (not connected; untouched) | Prior live `0900`/`1000` and `1100`/`1300` root ADB/TEE access; OP-TEE 3.2, `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/ion`, `tee-supplicant`; `/vendor/ta` two TAs | Stock `dji_fw_verify` oracle live for own `UFIE`-sealed `1100`/`1300` `2805`; TEEC commands `0..6` mapped; `TBIE` targets rejected (`0xffff000a`/zeros), explicit key/version flags `0xffff0006`, keyrepo `0xffffffff` and no keyrepo image; `fw_util_load` panic note applies |
+| **N3 / `ZV300`** | **Yes (read-only + own-package oracle):** build `38448`/`10.00.67.15`, slot 2, Enforcing, `boot_id` `9545f76b…`; TA/client hashes match static `1300`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzlog`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 893; OP-TEE 3.2.0 | Prior live `0900`/`1000` and `1100`/`1300` root ADB/TEE access; OP-TEE 3.2, TEE nodes, `tee-supplicant`; `/vendor/ta` two TAs | Stock `dji_fw_verify` oracle live for own `1403`, `zv300.cfg.sig` and `UFIE`-sealed `2805` (build `38448`: 87,512 B MD5 `9e2d…`, 2,752 B XML MD5 `73a29a…`, 295,949,302 B MD5 `c98c86…`); keyrepo `0x41` and `0x43` returned `0xffffffff` origin 4 (no image); `TBIE` targets rejected (`0xffff000a`/zeros), explicit key/version flags `0xffff0006`; `fw_util_load` panic note applies |
 | **O4 Air Unit / `ZA530_LITE`** | No (not attached; untouched) | Prior doc live `29696`: root ADB via DUML path; **4 OP-TEE TAs in `/vendor/ta`** reported, but no UUIDs, hashes, node listing or client libs recorded; package only signed `0802`/`E3T` `PRAK`/`UFIE` | No on-device oracle validated in this pass; O4 `0802` is encrypted with its own UFIE family/key domain; cross-model G2/G3 keys are not assumed |
 | **SDR2 / `DT501` RX** | No (not attached; untouched) | Prior doc live `35728`: root ADB via UVC mode; userland `dji_amt` / `amt_test_cmd` listed; no `/vendor/ta`, UUID, hash or TEE node inventory recorded; no local package/firmware tree | No TA/oracle validation in this pass; `eagle4_dt501` is distinct from `e3t_za530`/`zv902`/`zv900`/`zv300` |
 

@@ -3,8 +3,9 @@
 [Boot and recovery](README.md) · [Mini 4 Pro TEE chain](mini4pro-tee-and-bootloader.md) · [On-device fw_verify oracle](on-device-fw-verify-oracle.md) · [Crypto containers](crypto-and-containers.md)
 
 **Status:** active work plan (2026-12-25). Owned-hardware, read-only/volatile
-first. No flashing, OTP/efuse/RPMB writes, or blind TA calls. Existing baseline
-and public context are in
+first. No flashing, OTP/efuse/RPMB writes, keyrepo writes or blind TA calls.
+G3 and N3 live read-only/oracle/keyrepo baselines are now recorded; existing
+baseline and public context are in
 [`mini4pro-tee-and-bootloader.md`](mini4pro-tee-and-bootloader.md),
 [`on-device-fw-verify-oracle.md`](on-device-fw-verify-oracle.md) and
 [`../firmware/zv300-post-closeout-deep-dives.md`](../firmware/zv300-post-closeout-deep-dives.md).
@@ -14,14 +15,18 @@ and public context are in
 ## 1. Where we are
 
 - Root/ADB and TEE device nodes (`/dev/tee0`, `/dev/teepriv0`, `/dev/tzasc`,
-  `/dev/ion`, `tee-supplicant`) are mapped on G2/G3/N3. G2 and G3 have both
-  `09db...ta` and `e91c...ta` visible; G3 `38460` live read-only probe matches
-  the static `1600` TA/client hashes.
+  `/dev/tzlog`, `/dev/ion`, `tee-supplicant`) are mapped on G2/G3/N3. G2, G3
+  and N3 have both `09db...ta` and `e91c...ta` visible. G3 `38460` live
+  read-only probe matches static `1600` TA/client hashes; N3 `1300` build
+  `38448` live probe matches static `1300` hashes exactly (OP-TEE 3.2.0,
+  `/dev/tee0`/`/dev/teepriv0`, `tee-supplicant` PID 893).
 - Stock `dji_fw_verify` already works as a **legitimate decrypt oracle** for
-  signed `PRAK`/`UFIE` images (G2 `2803` + all 15 `2805`, N3 `1100`/`1300`,
-  G3 `1403` + `2803` live 2026-12-25).
-- G3 keyrepo read-only `0x41` returned `0xffffffff` origin 4 (no keyrepo
-  image) without disturbing `tee-supplicant`/UI.
+  signed `PRAK`/`UFIE` images (G2 `2803` + all 15 `2805`, N3 `1100`/`1300`
+  and N3 build `38448` own `1403`/`cfg.sig`/`2805`, G3 `1403` + `2803` + own
+  `cfg.sig` live 2026-12-25).
+- G3 and N3 keyrepo read-only probes returned `0xffffffff` origin 4 (no
+  keyrepo image): G3 `0x41`; N3 `0x41` and `0x43` (`dji_keyrepo_get_key_length`
+  with a NUL-terminated name), without disturbing `tee-supplicant`/UI.
 - TA client protocols are mapped:
   - fw_util TA `09db16c0-873b-4fed-b87ea5d2b86293a2` (`djita`) commands `0..6`;
   - keyrepo/AMT TA `e91c9402-64a0-470f-88e7bf5d3c606b6a` (`teeta`) commands
