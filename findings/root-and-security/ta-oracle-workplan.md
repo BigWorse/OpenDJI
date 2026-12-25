@@ -19,7 +19,9 @@ and public context are in
   the static `1600` TA/client hashes.
 - Stock `dji_fw_verify` already works as a **legitimate decrypt oracle** for
   signed `PRAK`/`UFIE` images (G2 `2803` + all 15 `2805`, N3 `1100`/`1300`,
-  G3 `1403` live 2026-12-25).
+  G3 `1403` + `2803` live 2026-12-25).
+- G3 keyrepo read-only `0x41` returned `0xffffffff` origin 4 (no keyrepo
+  image) without disturbing `tee-supplicant`/UI.
 - TA client protocols are mapped:
   - fw_util TA `09db16c0-873b-4fed-b87ea5d2b86293a2` (`djita`) commands `0..6`;
   - keyrepo/AMT TA `e91c9402-64a0-470f-88e7bf5d3c606b6a` (`teeta`) commands
