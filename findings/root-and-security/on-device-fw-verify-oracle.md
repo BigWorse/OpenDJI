@@ -171,11 +171,13 @@ output 67,652 B, MD5 2c227b4b35c0cbba261ce7ea2de0afd1
 The MD5 matches the G3 `zv902.cfg.sig` `md5_unsign` entry. A second G3
 own-module run decrypted `2803` (`zv902_2803_v22.11.11.52_20231213.pro.fw.sig`,
 146,560 B) to 145,944 B MD5 `3394e7dfb5ab7ba0ce183d9a60bca71a`, also matching
-`md5_unsign`. Host-pulled copies matched the device outputs byte-for-byte; the
-device-side scratch directory was removed afterwards. No partition, slot,
-`/system` or `/vendor` write was made. This closes the G3 own-package oracle
-gap noted in earlier passes; cross-model G2 modules still must not be assumed
-to decrypt.
+`md5_unsign`. The signed-only config `zv902.cfg.sig` (`-n 0000 -c 0000`)
+also decrypted to 3,847 B XML beginning `<?xml version="1`, MD5
+`176b3610c5b6c679581a1d3cb6150a00`. Host-pulled copies matched the device
+outputs byte-for-byte; the device-side scratch directory was removed
+afterwards. No partition, slot, `/system` or `/vendor` write was made. This
+closes the G3 own-package oracle gap noted in earlier passes; cross-model G2
+modules still must not be assumed to decrypt.
 
 ## 3. Safe operating bounds
 
