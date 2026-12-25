@@ -11,6 +11,9 @@ and [message route map](g3-mb-route-map.md).
 |---|---|---|
 | [`protocol/duml-and-duss.md`](duml-and-duss.md) | DUML v1 + iAP2/CAN demux, DUSS `logiid2packid`, service & `mb_route_table` map, `duss_event_shell` (`00/89`→`00/8a`), `setup_usb.sh`, AOA `0x53` | ✅ |
 | [`protocol/duml-commands-reference.md`](duml-commands-reference.md) | 404 DUML commands extracted from DJI Fly 1.21.8 | ✅ |
+| [`protocol/neo2-rc3-spoof.md`](neo2-rc3-spoof.md) | Motion 3/RC3 identity, DUSS stick/parameter frames, GFSK peer/pairing, Neo 2 Manual-mode path and goggles-side spoof gates | mixed: live baseline + static RE + open relay |
+| [`protocol/controller-gfsk-public-refs.md`](controller-gfsk-public-refs.md) | Public survey: Motion 3/RC-N3/RC 2 USB and DUML stick commands, Motion 3 FCC GFSK facts, product codes, OTA/`IM*H` references and notation traps | research note (public sources + internal cross-check) |
+| [`protocol/n3-gfsk-motion3-re.md`](n3-gfsk-motion3-re.md) | Static RE of N3 `dji_gfsk_agent`/`dji_wlm`: SPI/WL/RM/v1 framing, `gfsk_stick_fwd` modes 3/4/6, `0x0102`/`0x0605`, pairing/peer cache, config/frequency modes, loader flow | static RE (N3 build 38448) |
 
 ## Field hosts
 

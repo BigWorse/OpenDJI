@@ -3,6 +3,7 @@
 **Status:** scope and test questions only; no measurements for these targets
 yet. Complements [`o4-drone-test-plan.md`](o4-drone-test-plan.md),
 [`o4-air-unit-hardware.md`](o4-air-unit-hardware.md),
+[`o4plus-avata360-g3-binding.md`](o4plus-avata360-g3-binding.md),
 [`../firmware/o3-compat-on-goggles.md`](../firmware/o3-compat-on-goggles.md) and
 [`../protocol/g3-mb-route-map.md`](../protocol/g3-mb-route-map.md).
 

@@ -35,4 +35,5 @@ Compare against the [N3 firmware matrix](zv300-firmware-matrix.md).
 
 The G3 non-binding aircraft scope (Mini 3 Pro O3, Mini 5 Pro O4+, Lito) and
 the O4+/Avata 360 radio-firmware comparison are tracked in
-[`../o4/scope-additions.md`](../o4/scope-additions.md).
+[`../o4/scope-additions.md`](../o4/scope-additions.md) and
+[`../o4/o4plus-avata360-g3-binding.md`](../o4/o4plus-avata360-g3-binding.md).
