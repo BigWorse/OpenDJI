@@ -488,3 +488,40 @@ no brute-force writes to unknown commands.
   (`SS3-TKGSM24`) and RC Motion 3 (`SS3-TKMO324`), not an RC-N3 controller ID.
 - No public repo/teardown found that transcribes Motion 3/RC-N3 controller RF
   SoC markings or decodes Motion 3↔goggles/air GFSK air frames.
+
+---
+
+## 6. Live RC-N3 bottom-port read-only check (2026-12-25)
+
+**LIVE/internal (own unit, bottom USB-C / "lower" port, powered on).** The
+device enumerated as `2ca3:1020` product `C5`, `bcdDevice 0404`, with IF0/IF1
+vendor `ff/43/01` (bulk `0x01/0x81`, `0x02/0x82`) and two CDC-ACM pairs:
+IF2/3 = `/dev/ttyACM0`, IF4/5 = `/dev/ttyACM1`. Only `ttyACM0` was active
+(passive frames and replies); `ttyACM1` was silent. The shared default serial
+is deliberately not reproduced. No ADB/root or `/vendor/ta` surface is exposed
+in this mode.
+
+- **Identity:** get-version to `0x0e` returned `rc151b rc ver.a`; to `0x06`
+  returned `rc151`. `00/00` handshake and `00/0b` date/time returned `00`.
+- **Sparrow2-side evidence:** read-only `09/2c` TM identity (`f05`) sent to
+  `0x0e` returned a 28-byte payload containing ASCII `Sparrow`
+  (`544d1a05140000000000958253706172726f77000000000000000000`), confirming
+  the RC-N3 exposes a Sparrow2 target at `0x0e`. Same target replied
+  `09/45` -> `01000200000000000000`, `09/a4` -> `0000`, `09/55` with `0002`
+  -> `000107`, and `09/2c` `f06` -> `544d69060400000001000000`. No TA or
+  keyrepo query was available/attempted on the controller.
+- **Passive status:** `ttyACM0` pushed `06/1e` from `0x06` to `0x0a`, seq
+  `0x0001`, type `0x20`, 6 bytes `280a00006401` (2 frames in 2 s).
+- **Read-only stick queries:** `06/01` (to `0x06` or `0x0e`, source `0x2a` or
+  `0x0a`) returned from `0x0e` 25 bytes
+  `00000004000004000004000004000004000004000004000004`; `06/27` returned
+  from `0x06` 45 bytes, e.g.
+  `002000000038084708e707c8074707000010001800000000000000000000000000000000000000000000000000`.
+  This differs from the public RC-N3 table (38-byte `06/01` / 58-byte
+  `06/27`), so the public offset/role mapping must not be applied blindly to
+  this firmware. `06/1e` sent as a query only produced the same 6-byte push,
+  not the public 19-byte status reply.
+- **Not sent:** `06/24 01` fast/simulator mode, any calibration/set command,
+  any upgrade/reboot/loader (`00/07`/bootloader) request, or any writes. The
+  session was left powered and unchanged; only host-side serial reads and
+  read-only DUML queries were performed.
