@@ -521,6 +521,13 @@ in this mode.
   `06/27`), so the public offset/role mapping must not be applied blindly to
   this firmware. `06/1e` sent as a query only produced the same 6-byte push,
   not the public 19-byte status reply.
+- **Top/upper port (both ports connected simultaneously):** the second
+  `2ca3:1020` `C5` device enumerated on 3-2 (distinct from the bottom port on
+  3-3.1) with IF0 `ff/f0/00` iAP bulk `0x01/0x81` and IF1 `ff/f0/01`
+  LogicLink alt0 no-endpoint / alt1 `0x02/0x82`; no kernel driver bound and no
+  `/dev/ttyACM*` for this port. A 3 s passive read on IF0 EP `0x81` returned
+  0 bytes; no iAP2 role impersonation or writes were attempted. The bottom
+  port remained on `ttyACM0`; `ttyACM1` remained silent.
 - **Not sent:** `06/24 01` fast/simulator mode, any calibration/set command,
   any upgrade/reboot/loader (`00/07`/bootloader) request, or any writes. The
   session was left powered and unchanged; only host-side serial reads and
