@@ -2,11 +2,12 @@
 
 [Boot and recovery](README.md) · [TA/oracle work plan](ta-oracle-workplan.md) · [Cross-device TA inventory](ta-inventory-cross-device.md) · [FW Verify TA TOCTOU](fw-verify-ta-toctou-analysis.md) · [Mini 4 Pro TEE chain](mini4pro-tee-and-bootloader.md)
 
-**Status:** Track B static/read-only analysis (2026-12-25). No live TA command,
-`dji_fw_verify` run, `fw_util_load`, keyrepo write, device/service change or
-hardware probe was performed for this document. No vendor binaries, keys or
-serials are reproduced; only UUIDs, hashes, function/command IDs and offsets
-are cited.
+**Status:** Track B static/read-only analysis plus bounded live read-only
+`0x41`/`0x43` probes on G3 (`38460`), N3 (`38448`) and G2 (`19109`) on
+2026-12-25. No `dji_fw_verify` run, `fw_util_load`, keyrepo write, `0x40`/`0x42`
+call, device/service change or hardware probe was performed for this document.
+No vendor binaries, keys or serials are reproduced; only UUIDs, hashes,
+function/command IDs and offsets are cited.
 
 **Evidence labels:** **STATIC** (decompilation/disassembly/strings of local
 artifacts) · **LIVE** (previously recorded owned-hardware observations) ·
@@ -22,10 +23,10 @@ our encrypted target TA) · **NEGATIVE** (checked and not found).
 | What TA does `libamt_util.so` talk to for keyrepo? | TEEC UUID **`e91c9402-64a0-470f-88e7bf5d3c606b6a`**, `/vendor/ta/e91c…ta` (`teeta` on later N3/G3, `djita` container tag on older builds; `TZTA`, `IM*H` v2 `PRAK`/`TBIE`). Same TA also implements the rest of the AMT/device-security command surface (`0x00..0x73`), not only keyrepo. | **STATIC** |
 | What do keyrepo commands do? | `0x40` update pack (verified-image write), `0x41` read pack version, `0x43` get key length, `0x42` read key. Client wrappers are `dji_keyrepo_update_pack @0xd780`, `dji_keyrepo_read_pack_version @0xda20`, `dji_keyrepo_get_key_length @0xdb70`, `dji_keyrepo_read_key @0xdd10`, helper `keyrepo_invoke_load_read_key @0xdf80` (N3 `fw-0500`+ `libamt_util.so`, size 77,344, SHA-256 `d1c587e9…`). | **STATIC** |
 | Caller identity / auth checks? | Client opens sessions with `TEEC_LOGIN_PUBLIC` (`login=0`), no login/identity token. The comparator Pigeon 32-bit TA dispatch checks only `paramTypes` per command; no caller-identity/authentication check was found in the keyrepo path. For the encrypted N3/G3/G2 AP AArch64 TA, auth absence is **not** statically proven (TA opaque), but live N3 root probes reached `0x41`/`0x43` without auth or crash. | **STATIC** + **LIVE**; target TA auth **HYPOTHESIS** |
-| Keyrepo pack storage | TA-managed **TEE_UNRD / RPMB-backed** secure-storage store under tag `key_repo`; entries are keyed `%s-V%02d` (`<name>-V<version>`). No filesystem keyrepo image was found on N3/G3/G2; N3 live `0x41` returned `0xffffffff` origin 4 (`there is no keyrepo image`). | **STATIC** + **LIVE** + **NEGATIVE** |
+| Keyrepo pack storage | TA-managed **TEE_UNRD / RPMB-backed** secure-storage store under tag `key_repo`; entries are keyed `%s-V%02d` (`<name>-V<version>`). No filesystem keyrepo image was found on N3/G3/G2 (`/data/tee` empty), but **G2 live `0x41` returns pack version `1`** (stock `amt_util_factory keyrepo read_version`: `read key pack_version: 1`), whereas N3/G3 live `0x41` returned `0xffffffff` origin 4 (no image). | **STATIC** + **LIVE** (`G2` pack v1; `N3/G3` absent) |
 | Memory-safety / bounds surfaces? | Client has trust/bounds weaknesses: it copies TA-updated memref sizes into caller buffers without validating the 24-byte struct cap or data cap consistency; `update_pack` copies caller-supplied size with sign-extension and no max. Comparator Pigeon 32-bit TA has unchecked packet/name lengths and OOB-read conditions in the `0x40` parser (behind image verification), and no output-size checks in `0x42`. These are in the **older Pigeon 32-bit** TA, not proven for our encrypted N3/G3 AArch64 TA. | **STATIC** comparator; target applicability **HYPOTHESIS** |
 | CVE-2026-133719 equivalent? | Our builds expose the same AMT command numbers as the public Mavic 3 `e91c` analysis, including SSD `0x26..0x2f`, and a local prior static note on a different Mavic 3 AArch64 TA describes an unchecked SSD index OOB family. Our G2 Pigeon 32-bit TA also contains `ssd_*` handlers. Our target N3/G3/G2 AP TA binaries are encrypted/opaque, so this is a **hypothesis / comparison**, not a claim of portability. | **EXTERNAL** + **HYPOTHESIS** |
-| Reachable from root ADB? | **Yes for session + read-only `0x41`/`0x43`:** G2 bench root ADB has `/dev/tee0` (0600 root), `/dev/teepriv0`, `/dev/ion`, `tee-supplicant` and both TAs. G3 build `38460` live 2026-12-25: `dji_keyrepo_read_pack_version` (`0x41`) via `libamt_util.so` returned `TEEC_InvokeCommand failed with code 0xffffffff origin 0x4` / rc `-1`, `out` unchanged (`0xdeadbeef`), consistent with no keyrepo image; `tee-supplicant` PID 601 and UI stayed alive. N3 build `38448` live 2026-12-25 (`01.00.1300`, slot 2, Enforcing): `0x41` returned the same `0xffffffff` origin 4 / rc `-1` / unchanged output, and `0x43` `dji_keyrepo_get_key_length("odji_probe", 0, &out)` also returned `0xffffffff` origin 4 / rc `-1` / unchanged output; `tee-supplicant` PID 893 and UI stayed alive, boot_id/slot unchanged, no OP-TEE panic. Malformed calls, `0x40`/`0x42`, and `update_key` were not tested and remain forbidden without a new owner gate. | **LIVE** (N3 `0x41`/`0x43`, G3 `0x41`) + **STATIC** |
+| Reachable from root ADB? | **Yes for session + read-only `0x41`/`0x43`:** all three bench units have `/dev/tee0` (0600 root), `/dev/teepriv0` and the two TAs. G3 `38460` live 2026-12-25: `0x41` returned `TEEC_InvokeCommand failed with code 0xffffffff origin 0x4` / rc `-1`, `out` unchanged, consistent with no keyrepo image; `tee-supplicant` PID 601 and UI stayed alive. N3 `38448` live 2026-12-25 (`01.00.1300`, slot 2, Enforcing): `0x41` and `0x43("odji_probe", 0)` both returned `0xffffffff` origin 4 / rc `-1` / unchanged output; `tee-supplicant` PID 893 and UI stayed alive, `boot_id`/slot unchanged, no OP-TEE panic. G2 `19109` live 2026-12-25 (`01.12.0000`, slot 2): **`0x41` returned rc `0` / pack version `1`** (same as stock `amt_util_factory keyrepo read_version`), and `0x43` for `odji_probe`, `e3t_zv900`, `pigeon_zv900`, `e3t`, `zv900`, `ZV900`, `G2`, `product`, `key_repo` (selectors 0/1) returned `0xffffffff` origin 4 / rc `-1` / unchanged output; no key length or key material returned; `boot_id` unchanged. Malformed calls, `0x40`/`0x42`, and `update_key` were not tested and remain forbidden without a new owner gate. | **LIVE** (G2 `0x41` v1 + `0x43`; N3 `0x41`/`0x43`; G3 `0x41`) + **STATIC** |
 | Derived-key interfaces present? | `libamt_util.so` exports `amt_get_derive_log_key` (cmd `0x0d`), `amt_get_derive_adsb_key` (cmd `0x10`) and `dji_export_secondary_key` (cmd `0x0b`). No symbol/string `keymgr` or `derive_key` is exported to normal world; `dji_sys::derive_key_by_uuid` is a normal-world wrapper around `amt_get_derive_adsb_key`. This is **not** the public CVE's internal TA `derive_key` ROP primitive. | **STATIC** |
 
 ---
@@ -301,14 +302,22 @@ sweep; `NEGATIVE`).
 
 ## 7. Root ADB reachability and read-only safety status
 
-- **G2 live state (`LIVE`, existing Track D probe + workplan):** root ADB
-  active as `uid=0` `u:r:su:s0`; `/dev/tee0` `0600 root:root`,
-  `/dev/teepriv0`, `/dev/tzasc`, `/dev/ion`, `/dev/fmem`, `/dev/mem` present;
-  `tee-supplicant` running; both `09db…ta` and `e91c…ta` in `/vendor/ta`
-  (live `e91c…ta` 263,296 B, SHA-256 `aaf3b6dd…`, matches static `01.12`).
-  G2 AP `/system/bin/amt_util_factory` is present (`c668aad3…`), supporting
-  read-only `keyrepo read_version`. No live AMT TA command was issued in this
-  pass.
+- **G2 live state (`LIVE` 2026-12-25):** root ADB active as `uid=0`
+  `u:r:su:s0` (build `19109`/`10.00.81.84`, slot 2, `boot_id`
+  `ee45ae06…`); `/dev/tee0` `0600 root:root` (248:0), `/dev/teepriv0`
+  (248:16), `/dev/tzasc` (10:53), `/dev/ion` (10:62), `/dev/fmem` (241:1) and
+  `/dev/mem` (1:1) present; `/sys/class/tee/tee0`/`teepriv0` present; both
+  `09db…ta` and `e91c…ta` in `/vendor/ta` (live `e91c…ta` 263,296 B, SHA-256
+  `aaf3b6dd…`, matches static `01.12`). TA sessions opened successfully.
+  `/system/bin/amt_util_factory` (`c668aad3…`) `keyrepo read_version` printed
+  `read key pack_version: 1` (rc 0), and the minimal `0x41` helper also
+  returned rc `0`/version `1`. Read-only `0x43` lookups for benign candidate
+  names (`odji_probe`, `e3t_zv900`, `pigeon_zv900`, `e3t`, `zv900`, `ZV900`,
+  `G2`, `product`, `key_repo`; selector 0/1) all returned `0xffffffff` origin
+  4 / rc `-1` with output unchanged; no `0x42`/`0x40` was called. `boot_id`
+  stayed unchanged and `amt_util_factory`/helper scratch files were removed.
+  So the G2 has a **factory-provisioned TEE_UNRD/RPMB keyrepo pack version 1**
+  even though `/data/tee` is empty; N3/G3 have no keyrepo image.
 - **N3 prior live baseline (`LIVE`):** `tbie_keyprobe.so` linked against
   `libamt_util.so` called `dji_keyrepo_read_pack_version` (cmd `0x41`) and
   `dji_keyrepo_get_key_length` (cmd `0x43`) for a few benign candidate names
@@ -427,8 +436,11 @@ CVSS 8.4.
    byte-equivalent to the Pigeon 32-bit parser (same name `<=27`, version
    `<=99`, `%s-V%02d`, `key_repo` UNRD, `0x18` header, CRC/export flag), and
    do they share the same unchecked length/OOB-read surfaces?
-2. Does G2 AP `amt_util_factory keyrepo read_version` return `0xffffffff` like
-   N3, or does a factory-provisioned pack exist on the G2 bench unit?
+2. ~~Does G2 AP `amt_util_factory keyrepo read_version` return `0xffffffff`
+   like N3, or does a factory-provisioned pack exist on the G2 bench unit?~~
+   **Answered live 2026-12-25:** G2 returns pack version `1`; the key names
+   inside that pack remain unknown (tested benign candidates returned
+   `0xffffffff`; `0x42` not called).
 3. Are the SSD command handlers in our target AArch64 `teeta` affected by the
    public Mavic 3 index/OOB family, and does any stack overflow exist in the
    target build? Only TA plaintext or a sacrificial-device diff can settle

@@ -3,13 +3,13 @@
 [Boot and recovery](README.md) · [TA/oracle work plan](ta-oracle-workplan.md) · [fw_verify oracle](on-device-fw-verify-oracle.md) · [Mini 4 Pro TEE chain](mini4pro-tee-and-bootloader.md) · [Crypto containers](crypto-and-containers.md)
 
 **Status:** Track D, static inventory (2026-12-25) plus live read-only
-baselines on G2, G3 and N3. G2 had a read-only node/hash probe; G3 `38460` and
-N3 `1300`/build `38448` match their static TA/client hashes and also had
-read-only keyrepo `0x41` (G3) and `0x41`/`0x43` (N3) probes plus own-package
-`dji_fw_verify` oracle runs. No `fw_util_load`, malformed TA calls, keyrepo
-writes, `/dev/mem` writes or service stops were performed. No serials, keys or
-host-specific paths are reproduced; only UUIDs, sizes, container metadata and
-SHA-256 hashes are cited.
+baselines on G2, G3 and N3. All three match their static TA/client hashes and
+had own-package `dji_fw_verify` oracle runs plus read-only keyrepo probes:
+G2 `0x41` returned pack version `1` (factory pack present) while G3 `0x41` and
+N3 `0x41`/`0x43` returned `0xffffffff` origin 4 (no image). No `fw_util_load`,
+malformed TA calls, keyrepo writes, `0x40`/`0x42` calls, `/dev/mem` writes or
+service stops were performed. No serials, keys or host-specific paths are
+reproduced; only UUIDs, sizes, container metadata and SHA-256 hashes are cited.
 
 ---
 
@@ -38,9 +38,11 @@ SHA-256 hashes are cited.
   key policy or TA implementation.
 - **Live G2 (`e3t_zv900`, build `19109`, `10.00.81.84`, slot 2) exact-matches
   static `01.12.0000`:** both `/vendor/ta` files and all four client binaries
-  have identical SHA-256 values. Root ADB is active, `/dev/tee0`,
-  `/dev/teepriv0`, `/dev/tzasc`, `/dev/ion`, `/dev/fmem` and `/dev/mem` exist,
-  and `tee-supplicant` is running. No TA operation was performed.
+  have identical SHA-256 values. Root ADB is active, `/dev/tee0` (248:0),
+  `/dev/teepriv0` (248:16), `/dev/tzasc` (10:53), `/dev/ion` (10:62),
+  `/dev/fmem` (241:1) and `/dev/mem` (1:1) exist. The initial probe did no TA
+  call; the 2026-12-25 follow-up (below) ran the own-package oracle and
+  read-only keyrepo queries, finding **keyrepo pack version 1** on G2.
 - **Live G3 `1600` and N3 `1300` exact-match static `1600`/`1300` hashes.**
   G3 `38460` (`10.00.67.17`) and N3 `38448` (`10.00.67.15`, slot 2) both have
   `tee-supplicant` running, `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/tzlog`/
@@ -263,6 +265,32 @@ No extra `/vendor/ta` file beyond the two UUID-named TAs was listed.
 
 ---
 
+### Live G2 `01.12.0000`/build `19109` own-package oracle + keyrepo probe (2026-12-25)
+
+Rooted G2 (`e3t_zv900`, build `19109`, `10.00.81.84`, slot 2, `uid=0`,
+`u:r:su:s0`, `boot_id` `ee45ae06-6591-405b-9af1-c53280181d35`, USB
+`2ca3:0021` `uvc,bulk,adb`, `/data/enable_uvc` present) confirmed the TEE
+inventory and ran only safe queries:
+
+- `/dev/tee0` `248:0` `0600 root:root`, `/dev/teepriv0` `248:16`,
+  `/dev/tzasc` `10:53`, `/dev/ion` `10:62`, `/dev/fmem` `241:1`,
+  `/dev/mem` `1:1`; `/sys/class/tee/tee0` and `teepriv0` present; `/proc/devices`
+  `tee` major 248; `/data/tee` empty; `/dev/tzlog` and `/dev/rpmb` absent.
+  TA sessions opened successfully (`fw_util_verify_* open session success`).
+- Own `01.12.0000` `dji_fw_verify` oracle: `zv900.cfg.sig` -> 2,562 B XML
+  MD5 `efc83aa614f4bd43f013aa488db7858e`; `2803` -> 163,492 B MD5
+  `037241cca65d64078f86b79f7243f5ac`; `2805` -> 232,291,903 B MD5
+  `1f01ab9e26d3e2fe57e6e53156b5aabb` (all host-pulled small outputs matched;
+  large input/output removed; `boot_id` unchanged).
+- Read-only keyrepo: `/system/bin/amt_util_factory` (`c668aad3…`)
+  `keyrepo read_version` printed `read key pack_version: 1` (RC 0); minimal
+  `dji_keyrepo_read_pack_version` (`0x41`) returned rc `0` / version `1`.
+  `dji_keyrepo_get_key_length` (`0x43`) for benign candidates
+  `odji_probe`, `e3t_zv900`, `pigeon_zv900`, `e3t`, `zv900`, `ZV900`, `G2`,
+  `product`, `key_repo` (selector 0/1) returned `0xffffffff` origin 4 / rc
+  `-1` with output unchanged. No `0x42`/`0x40` call; no key length or key
+  material returned. Scratch `/data/g2tee` and `/blackbox/g2tee_*` removed.
+
 ### Live N3 `1300`/build `38448` read-only + oracle + keyrepo probe (2026-12-25)
 
 Stock Enforcing N3 (`e3t_zv300`, build `38448`, `10.00.67.15`, slot 2,
@@ -308,7 +336,7 @@ own-package `dji_fw_verify` oracle results for this `1300` build are in
 
 | Device | Live probe in this pass | Prior documented live accessibility | Oracle / TA status |
 |---|---|---|---|
-| **G2 / `ZV900`** | **Yes (read-only):** root ADB, both TAs visible, TEE/ION/TZASC/`/dev/mem`/`/dev/fmem` nodes, `tee-supplicant` running; hashes match static `01.12` | G2 `01.12`/build `19109` root ADB; `01.10`/`01.12` live trees; Pigeon rootfs | Stock `dji_fw_verify` oracle live for `2803` and all 15 ZV900 `2805` modules (prior work, [oracle doc](on-device-fw-verify-oracle.md)); fw_util TA `09db…`; keyrepo TA `e91c…`; no keyrepo pack; direct `fw_util_load` on `ss_dsp0.fw` caused OP-TEE panic/reset and remains forbidden |
+| **G2 / `ZV900`** | **Yes (read-only + own-package oracle + keyrepo):** build `19109`/`10.00.81.84`, slot 2, root `su:s0`, `boot_id` `ee45ae06…`; TA/client hashes match static `01.12`; `/dev/tee0` (248:0), `/dev/teepriv0`, `/dev/tzasc`, `/dev/ion`, `/dev/fmem`, `/dev/mem`; no `/dev/tzlog`/`/dev/rpmb`; `/data/tee` empty | G2 `01.12`/build `19109` root ADB; `01.10`/`01.12` live trees; Pigeon rootfs | Stock `dji_fw_verify` oracle live for own `cfg.sig` (2,562 B MD5 `efc83aa6…`), `2803` (163,492 B MD5 `037241…`) and `2805` (232,291,903 B MD5 `1f01ab…`), plus prior all 15 ZV900 `2805` (see oracle doc); **keyrepo `0x41` live pack version `1`** (stock `amt_util_factory read_version` and helper), `0x43` candidates `0xffffffff` origin 4, no key material; `0x40`/`0x42` untested/forbidden; direct `fw_util_load` on `ss_dsp0.fw` caused OP-TEE panic/reset and remains forbidden |
 | **G3 / `ZV902`** | **Yes (read-only + own-package oracle):** build `38460`/`10.00.67.17`, root `su:s0`, Permissive; TA/client hashes match static `1600`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 601 | Prior `1400`/`1600` live: OP-TEE 3.2 initialized, `tee-supplicant` running on SD-OS `1600`; live `1600` tree pulled | G3 own `1403` (`67,652 B`, MD5 `2c227b4b35c0cbba261ce7ea2de0afd1`) and `2803` (`145,944 B`, MD5 `3394e7dfb5ab7ba0ce183d9a60bca71a`) `dji_fw_verify` oracles live-verified (both match cfg `md5_unsign`); G3 rejects G2 `E3T`/`UFIE` modules with `0xFFFF0007`; keyrepo `0x41` read-only returned `0xffffffff` origin 4 (no image); fw_util `09db…` and keyrepo/AMT `e91c…` present; no malformed TA calls |
 | **N3 / `ZV300`** | **Yes (read-only + own-package oracle):** build `38448`/`10.00.67.15`, slot 2, Enforcing, `boot_id` `9545f76b…`; TA/client hashes match static `1300`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzlog`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 893; OP-TEE 3.2.0 | Prior live `0900`/`1000` and `1100`/`1300` root ADB/TEE access; OP-TEE 3.2, TEE nodes, `tee-supplicant`; `/vendor/ta` two TAs | Stock `dji_fw_verify` oracle live for own `1403`, `zv300.cfg.sig` and `UFIE`-sealed `2805` (build `38448`: 87,512 B MD5 `9e2d…`, 2,752 B XML MD5 `73a29a…`, 295,949,302 B MD5 `c98c86…`); keyrepo `0x41` and `0x43` returned `0xffffffff` origin 4 (no image); `TBIE` targets rejected (`0xffff000a`/zeros), explicit key/version flags `0xffff0006`; `fw_util_load` panic note applies |
 | **O4 Air Unit / `ZA530_LITE`** | No (not attached; untouched) | Prior doc live `29696`: root ADB via DUML path; **4 OP-TEE TAs in `/vendor/ta`** reported, but no UUIDs, hashes, node listing or client libs recorded; package only signed `0802`/`E3T` `PRAK`/`UFIE` | No on-device oracle validated in this pass; O4 `0802` is encrypted with its own UFIE family/key domain; cross-model G2/G3 keys are not assumed |

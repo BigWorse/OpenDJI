@@ -1,7 +1,8 @@
 # On-device `dji_fw_verify` firmware-decrypt oracle (`IM*H` / `UFIE`)
 
 **Status: ✅ live on the bench ZV900 (Goggles 2, `01.12.0000` / `10.00.81.84`,
-2026-12-23) for a `2803` module and all 15 public ZV900 `2805` builds; ✅ live
+2026-12-23/25) for own `2803`, signed-only `zv900.cfg.sig`, `01.12` `2805` and
+all 15 public ZV900 `2805` builds; ✅ live
 on the bench ZV300 (Goggles N3) for the `UFIE`-sealed `01.00.1100` and
 `01.00.1300` `2805` builds (2026-12-24), and on stock `01.00.1300`/build
 `38448` for own `1403`, `zv300.cfg.sig` and `2805` (2026-12-25); ✅ live on
@@ -201,6 +202,28 @@ outputs byte-for-byte; the device-side scratch directory was removed
 afterwards. No partition, slot, `/system` or `/vendor` write was made. This
 closes the G3 own-package oracle gap noted in earlier passes; cross-model G2
 modules still must not be assumed to decrypt.
+
+### ZV900 2026-12-25 live validation (`01.12.0000`, G2 build `19109`)
+
+On rooted stock Goggles 2 (`e3t_zv900`, build `19109`, `10.00.81.84`, slot 2,
+`uid=0`, `u:r:su:s0`, `boot_id`
+`ee45ae06-6591-405b-9af1-c53280181d35`, USB `2ca3:0021` `uvc,bulk,adb`), the
+stock CLI decrypted the device's own current `01.12.0000` packages without
+flashing:
+
+| Input | CLI `-n/-c` | Output | MD5 (matches cfg) |
+|---|---|---:|---|
+| `zv900.cfg.sig` (3,200 B) | `0000/0000` | 2,562 B XML (`<?xml version="1`) | `efc83aa614f4bd43f013aa488db7858e` |
+| `zv900_2803_v34.08.30.02_20220830.pro.fw.sig` (164,128 B) | `2803/2803` | 163,492 B (Lattice CPLD header `ff 00 "Lattice…"`) | `037241cca65d64078f86b79f7243f5ac` (`md5_unsign`) |
+| `zv900_2805_v10.00.81.84_20250226.pro.fw.sig` (232,292,512 B) | `2805/2805` | 232,291,903 B (`PK\x03\x04`) | `1f01ab9e26d3e2fe57e6e53156b5aabb` (`md5_unsign`) |
+
+The `2805` decrypt used `ion_create size: 0x2000000` and took 19.73 s; input
+and output were on `/blackbox` and were removed afterwards. The small outputs
+were pulled to the host and their MD5s matched the device values. `/data` and
+`/blackbox` free space returned to baseline, `boot_id` stayed unchanged, and no
+partition, slot, `/system` or `/vendor` write was made. The TEE nodes
+`/dev/tee0` (`248:0`) and `/dev/teepriv0` (`248:16`) were present; TA sessions
+opened successfully (`fw_util_verify_init/update/final open session success`).
 
 ## 3. Safe operating bounds
 
