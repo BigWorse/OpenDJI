@@ -242,10 +242,13 @@ The full signed `0802` module (`za530_0802_v10.00.17.07_20260414.ar1.pro.fw.sig`
 166,730,816 B; cfg `md5_unsign`
 `1fd76a35c490ab4df6141060d72d73fb`) was **not** decrypted in this pass:
 the largest free writable user partition was `/blackbox` at 114 MB (input is
-~159 MiB), `/data`/`/cache` are smaller, and the 184 MB `/mnt` tmpfs is not
-writable by the `su` domain. A future pass needs a writable 167 MB scratch
-area or a streaming output/storage path. No partition, slot, `/system` or
-`/vendor` write was made; `boot_id` stayed unchanged.
+~159 MiB), `/data`/`/cache` are smaller, and the 184 MB `/mnt` tmpfs and `/dev` devtmpfs are
+not writable by the `su` domain. Powering O4 externally with USB connected
+produced `androidboot.mode=normal` with the same four TAs and no keyrepo
+image, but storage remained 103–114 MB free at most, so `0802` is still
+pending a writable 167 MB scratch area or streaming input path. No partition,
+slot, `/system` or `/vendor` write was made; `boot_id` stayed unchanged per
+boot.
 
 ## 3. Safe operating bounds
 

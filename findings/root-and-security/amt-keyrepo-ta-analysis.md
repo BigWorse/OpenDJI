@@ -324,7 +324,8 @@ sweep; `NEGATIVE`).
   `/vendor/ta` files (`09db…`, `e91c…`, `789463d1…`, `ad09a153…`);
   `amt_util_factory keyrepo read_version` and helper `0x41`/`0x43` all
   returned `0xffffffff` origin 4, so no keyrepo image. No key material read;
-  `boot_id` unchanged.
+  `boot_id` unchanged. Re-test after external power (`androidboot.mode=normal`,
+  second boot) reproduced the same `0xffffffff` origin 4 / RC 255 result.
 - **N3 prior live baseline (`LIVE`):** `tbie_keyprobe.so` linked against
   `libamt_util.so` called `dji_keyrepo_read_pack_version` (cmd `0x41`) and
   `dji_keyrepo_get_key_length` (cmd `0x43`) for a few benign candidate names

@@ -385,6 +385,16 @@ OP-TEE 3.2.0 (`tos 813316c6 icc 969e793 e3t()`) and anti-rollback
 `0xdc610101`, matching the cfg; TEE sessions opened (`dji_fw_verify` and
 keyrepo probes) with no panic and unchanged `boot_id`.
 
+After external/battery power was applied with USB connected, O4 re-enumerated
+in `androidboot.mode=normal` (`boot_id`
+`e01c9a2d-58e8-47db-b80c-8ef7a8dbecf9`) with the same four TA hashes, still
+Enforcing. Session ADB was re-enabled via `19/31` (`/data/dji/boot-adb.sh`
+removed after use); keyrepo `0x41`/`0x43` and `amt_util_factory read_version`
+still returned `0xffffffff` origin 4 (no image, RC 255). Free user storage was
+still too small for the 166,730,816 B `0802` input (`/blackbox` 103–114 MB,
+`/data` 58 MB, `/mnt` tmpfs and `/dev` not writable by `su`), so the full
+`0802` oracle remains pending.
+
 - Keyrepo: `amt_util_factory keyrepo read_version` -> `TEEC_InvokeCommand
   failed with code 0xffffffff origin 0x4`, `read pack_version failed`, RC
   `255`; helper `0x41` and `0x43("odji_probe", 0)` both returned `0xffffffff`
@@ -394,10 +404,11 @@ keyrepo probes) with no panic and unchanged `boot_id`.
   (`<?xml version="1`), MD5 `c418494b7a19c1d1499b9e3ad6c30013`; host-pulled
   copy matched. Full `0802` (`166,730,816 B`, cfg `md5_unsign`
   `1fd76a35c490ab4df6141060d72d73fb`) was **not** run live: the largest free
-  writable user partition was `/blackbox` at 114 MB, while the input alone is
-  ~159 MiB; `/mnt` tmpfs (184 MB) is not writable by the `su` domain in this
-  Charger/USB-only boot. Scratch files were removed; no partition/`/vendor`/
-  `/system` writes.
+  writable user partition was `/blackbox` at 103–114 MB across Charger and
+  powered normal boots, while the input alone is ~159 MiB; `/mnt` tmpfs
+  (184 MB) and `/dev` devtmpfs are not writable by the `su` domain. Powered
+  normal mode confirmed the same four TAs and no keyrepo image. Scratch
+  files were removed; no partition/`/vendor`/`/system` writes.
 
 ---
 
@@ -408,7 +419,7 @@ keyrepo probes) with no panic and unchanged `boot_id`.
 | **G2 / `ZV900`** | **Yes (read-only + own-package oracle + keyrepo):** build `19109`/`10.00.81.84`, slot 2, root `su:s0`, `boot_id` `ee45ae06…`; TA/client hashes match static `01.12`; `/dev/tee0` (248:0), `/dev/teepriv0`, `/dev/tzasc`, `/dev/ion`, `/dev/fmem`, `/dev/mem`; no `/dev/tzlog`/`/dev/rpmb`; `/data/tee` empty | G2 `01.12`/build `19109` root ADB; `01.10`/`01.12` live trees; Pigeon rootfs | Stock `dji_fw_verify` oracle live for own `cfg.sig` (2,562 B MD5 `efc83aa6…`), `2803` (163,492 B MD5 `037241…`) and `2805` (232,291,903 B MD5 `1f01ab…`), plus prior all 15 ZV900 `2805` (see oracle doc); **keyrepo `0x41` live pack version `1`** (stock `amt_util_factory read_version` and helper), `0x43` candidates `0xffffffff` origin 4, no key material; `0x40`/`0x42` untested/forbidden; direct `fw_util_load` on `ss_dsp0.fw` caused OP-TEE panic/reset and remains forbidden |
 | **G3 / `ZV902`** | **Yes (read-only + own-package oracle):** build `38460`/`10.00.67.17`, root `su:s0`, Permissive; TA/client hashes match static `1600`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 601 | Prior `1400`/`1600` live: OP-TEE 3.2 initialized, `tee-supplicant` running on SD-OS `1600`; live `1600` tree pulled | G3 own `1403` (`67,652 B`, MD5 `2c227b4b35c0cbba261ce7ea2de0afd1`) and `2803` (`145,944 B`, MD5 `3394e7dfb5ab7ba0ce183d9a60bca71a`) `dji_fw_verify` oracles live-verified (both match cfg `md5_unsign`); G3 rejects G2 `E3T`/`UFIE` modules with `0xFFFF0007`; keyrepo `0x41` read-only returned `0xffffffff` origin 4 (no image); fw_util `09db…` and keyrepo/AMT `e91c…` present; no malformed TA calls |
 | **N3 / `ZV300`** | **Yes (read-only + own-package oracle):** build `38448`/`10.00.67.15`, slot 2, Enforcing, `boot_id` `9545f76b…`; TA/client hashes match static `1300`; `/dev/tee0`/`/dev/teepriv0`/`/dev/tzlog`/`/dev/tzasc`/`/dev/ion`/`/dev/fmem`/`/dev/mem`; `tee-supplicant` PID 893; OP-TEE 3.2.0 | Prior live `0900`/`1000` and `1100`/`1300` root ADB/TEE access; OP-TEE 3.2, TEE nodes, `tee-supplicant`; `/vendor/ta` two TAs | Stock `dji_fw_verify` oracle live for own `1403`, `zv300.cfg.sig` and `UFIE`-sealed `2805` (build `38448`: 87,512 B MD5 `9e2d…`, 2,752 B XML MD5 `73a29a…`, 295,949,302 B MD5 `c98c86…`); keyrepo `0x41` and `0x43` returned `0xffffffff` origin 4 (no image); `TBIE` targets rejected (`0xffff000a`/zeros), explicit key/version flags `0xffff0006`; `fw_util_load` panic note applies |
-| **O4 Air Unit / `ZA530_LITE`** | **Yes (read-only + cfg oracle + keyrepo):** live `29696`/`10.00.17.07`, slot 2, Enforcing, `androidboot.mode=Charger` (USB-only, no battery), `boot_id` `9b3b7ae6…`; session root ADB via `19/31` dst `0x1D`/src `0x0A`; four `/vendor/ta` files with UUID/size/SHA-256 recorded; `dji_fw_verify`/`libfw_util*`/`libamt_util`/`amt_util_factory` hashes; `/dev/tee0` (248:0), `/dev/teepriv0` (248:16), `/dev/tzlog` (242:0), `/dev/tzasc`, `/dev/ion`, `/dev/fmem`, `/dev/mem`; OP-TEE 3.2.0 anti-rollback `0xdc610101` | Prior doc live `29696`: root ADB via DUML, air-side DUML map, 4 OP-TEE TAs counted; no hashes then | Own `za530.cfg.sig` oracle live (1,469 B XML MD5 `c418494b…`); full `0802` oracle not run (166.7 MB input exceeds free user storage; `/mnt` unwritable by `su`; cfg `md5_unsign` `1fd76a35…`); keyrepo `0x41`/`0x43` returned `0xffffffff` origin 4 (no image), `amt_util_factory read_version` RC 255; `0x40`/`0x42` untested/forbidden; no key material |
+| **O4 Air Unit / `ZA530_LITE`** | **Yes (read-only + cfg oracle + keyrepo):** live `29696`/`10.00.17.07`, slot 2, Enforcing, both USB-only `androidboot.mode=Charger` (`boot_id` `9b3b7ae6…`) and powered `androidboot.mode=normal` (`boot_id` `e01c9a2d…`); session root ADB via `19/31` dst `0x1D`/src `0x0A`; four `/vendor/ta` files with UUID/size/SHA-256 recorded; `dji_fw_verify`/`libfw_util*`/`libamt_util`/`amt_util_factory` hashes; `/dev/tee0` (248:0), `/dev/teepriv0` (248:16), `/dev/tzlog` (242:0), `/dev/tzasc`, `/dev/ion`, `/dev/fmem`, `/dev/mem`; OP-TEE 3.2.0 anti-rollback `0xdc610101` | Prior doc live `29696`: root ADB via DUML, air-side DUML map, 4 OP-TEE TAs counted; no hashes then | Own `za530.cfg.sig` oracle live (1,469 B XML MD5 `c418494b…`); full `0802` oracle not run (166.7 MB input exceeds free user storage; `/mnt` unwritable by `su`; cfg `md5_unsign` `1fd76a35…`); keyrepo `0x41`/`0x43` returned `0xffffffff` origin 4 (no image), `amt_util_factory read_version` RC 255; `0x40`/`0x42` untested/forbidden; no key material |
 | **SDR2 / `DT501` RX** | No (not attached; untouched) | Prior doc live `35728`: root ADB via UVC mode; userland `dji_amt` / `amt_test_cmd` listed; no `/vendor/ta`, UUID, hash or TEE node inventory recorded; no local package/firmware tree | No TA/oracle validation in this pass; `eagle4_dt501` is distinct from `e3t_za530`/`zv902`/`zv900`/`zv300` |
 
 ---

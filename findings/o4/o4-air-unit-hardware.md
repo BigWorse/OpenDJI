@@ -227,6 +227,10 @@ TEE nodes: `/dev/tee0` `248:0`, `/dev/teepriv0` `248:16`, `/dev/tzlog`
 `0xffffffff` origin 4, so O4 has no keyrepo image. `za530.cfg.sig` decrypts
 with the stock CLI to 1,469 B XML (MD5 `c418494b7a19c1d1499b9e3ad6c30013`).
 The full `0802` package oracle was not run because its 166,730,816 B input
-does not fit free writable user storage on this USB-only boot (largest free
-user partition 114 MB; `/mnt` tmpfs is not writable by `su`). `boot_id`
-stayed unchanged; no partition/`/system`/`/vendor` writes.
+does not fit free writable user storage on this unit (largest free user
+partition 103–114 MB; `/mnt` tmpfs and `/dev` are not writable by `su`).
+After external/battery power with USB connected, O4 re-enumerated in
+`androidboot.mode=normal` (`boot_id`
+`e01c9a2d-58e8-47db-b80c-8ef7a8dbecf9`), with the same four TA hashes and no
+keyrepo image; the session ADB script was removed after use. `boot_id` stayed
+unchanged within each boot; no partition/`/system`/`/vendor` writes.
