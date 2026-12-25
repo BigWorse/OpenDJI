@@ -191,3 +191,42 @@
 - [O4 TDD protocol, baseband tables and cross-device matrix](o4-tdd-and-baseband.md)
 - [O4 air-unit attack plan](../root-and-security/o4-airunit-attack-plan.md)
 - [Sparrow2 architecture](../sdr/sparrow2-architecture.md)
+
+---
+
+## 4. Live TA/TEE inventory and keyrepo status (2026-12-25)
+
+On a USB-only O4 Air Unit (`e3t_za530`, build `29696`, `10.00.17.07`, slot 2,
+`androidboot.mode=Charger`, Enforcing, no battery), root ADB was enabled
+session-only through the stock `19/31` `dji_blackbox` handler at dst `0x1D` /
+src `0x0A` (the planted `/data/dji/boot-adb.sh` was removed afterwards; the
+ADB composition is runtime-only). Read-only inspection found **four**
+`/vendor/ta` files:
+
+| UUID | Size (B) | SHA-256 |
+|---|---:|---|
+| `09db16c0-873b-4fed-b87ea5d2b86293a2` | 203,296 | `538a1c8f7a1a77d2b6ac722ff9539e81623a8c2a36b96cd157bc44ce30820e8e` |
+| `e91c9402-64a0-470f-88e7bf5d3c606b6a` | 284,448 | `326815457fe8cc27c7203ca6d3d2d81a7a7a33b4af614e1c7951f9476b33bdad` |
+| `789463d1-d97d-4e90-a2f6039376e92644` | 315,040 | `9e853370896e54dd6a4ce6a6af57262654965ab0a0a44b9c2503f28217faced7` |
+| `ad09a153-f7b6-4dea-8d3034d070d0dc73` | 125,280 | `4c04d1239a6587e6650bfe157218ce41955f60885e250268b5a978200c8b7ad7` |
+
+Public research maps `789463d1…`/`ad09a153…` to NFZ/ADS-B roles; that role
+mapping is external and not established by local client strings here. Client
+`dji_fw_verify` is G3's `913b32cd…`; `libfw_util.so`/`libfw_util_ca.so`/
+`libamt_util.so` match G3 `0029`–`0300` (`0e107e89…`/`7979a0d9…`/`dc9e209f…`);
+`amt_util_factory` matches G2 (`c668aad3…`); `dji_amt`, `amt_test_cmd` and
+`tee-supplicant` are present.
+
+TEE nodes: `/dev/tee0` `248:0`, `/dev/teepriv0` `248:16`, `/dev/tzlog`
+`242:0`, `/dev/tzasc` `10:118`, `/dev/ion` `10:127`, `/dev/fmem` `241:1`,
+`/dev/mem` `1:1`; `/sys/class/tee/tee0`/`teepriv0`; `/data/tee` empty;
+`/dev/rpmb` absent. `/dev/tzlog` reports OP-TEE 3.2.0 (`tos 813316c6 icc
+969e793 e3t()`) and anti-rollback `0xdc610101`, matching the firmware cfg.
+`amt_util_factory keyrepo read_version` fails with `0xffffffff` origin 4
+(RC 255); helper `0x41`/`0x43("odji_probe", 0)` likewise return
+`0xffffffff` origin 4, so O4 has no keyrepo image. `za530.cfg.sig` decrypts
+with the stock CLI to 1,469 B XML (MD5 `c418494b7a19c1d1499b9e3ad6c30013`).
+The full `0802` package oracle was not run because its 166,730,816 B input
+does not fit free writable user storage on this USB-only boot (largest free
+user partition 114 MB; `/mnt` tmpfs is not writable by `su`). `boot_id`
+stayed unchanged; no partition/`/system`/`/vendor` writes.

@@ -6,7 +6,8 @@ all 15 public ZV900 `2805` builds; ✅ live
 on the bench ZV300 (Goggles N3) for the `UFIE`-sealed `01.00.1100` and
 `01.00.1300` `2805` builds (2026-12-24), and on stock `01.00.1300`/build
 `38448` for own `1403`, `zv300.cfg.sig` and `2805` (2026-12-25); ✅ live on
-Goggles 3 `38460` for own `1403`, `2803` and `zv902.cfg.sig` (2026-12-25).**
+Goggles 3 `38460` for own `1403`, `2803` and `zv902.cfg.sig` (2026-12-25);
+✅ live on O4 Air Unit `29696` for `za530.cfg.sig` (2026-12-25).**
 
 The stock `/system/bin/dji_fw_verify` CLI on a rooted device decrypts signed
 `IM*H` firmware modules and writes their plaintext chunk to `-o` **without
@@ -224,6 +225,27 @@ were pulled to the host and their MD5s matched the device values. `/data` and
 partition, slot, `/system` or `/vendor` write was made. The TEE nodes
 `/dev/tee0` (`248:0`) and `/dev/teepriv0` (`248:16`) were present; TA sessions
 opened successfully (`fw_util_verify_init/update/final open session success`).
+
+### O4 Air Unit 2026-12-25 live validation (`cfg` only)
+
+On a USB-only O4 Air Unit (`e3t_za530`, build `29696`, `10.00.17.07`, slot 2,
+`androidboot.mode=Charger`, Enforcing, no battery), root ADB was enabled
+session-only through the `19/31` `dji_blackbox` handler at dst `0x1D`/src
+`0x0A` (planted script removed afterwards). Stock `/system/bin/dji_fw_verify
+-n 0000 -c 0000` decrypted the signed-only `za530.cfg.sig` (2,080 B) to
+1,469 B XML (`<?xml version="1"`), MD5
+`c418494b7a19c1d1499b9e3ad6c30013`; the host-pulled copy matched and the
+scratch directory was removed. `/dev/tee0` and `/dev/tzlog` were present and
+the TA session opened.
+
+The full signed `0802` module (`za530_0802_v10.00.17.07_20260414.ar1.pro.fw.sig`,
+166,730,816 B; cfg `md5_unsign`
+`1fd76a35c490ab4df6141060d72d73fb`) was **not** decrypted in this pass:
+the largest free writable user partition was `/blackbox` at 114 MB (input is
+~159 MiB), `/data`/`/cache` are smaller, and the 184 MB `/mnt` tmpfs is not
+writable by the `su` domain. A future pass needs a writable 167 MB scratch
+area or a streaming output/storage path. No partition, slot, `/system` or
+`/vendor` write was made; `boot_id` stayed unchanged.
 
 ## 3. Safe operating bounds
 

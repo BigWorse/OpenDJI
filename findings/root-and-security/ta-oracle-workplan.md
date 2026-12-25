@@ -15,21 +15,24 @@ baseline and public context are in
 ## 1. Where we are
 
 - Root/ADB and TEE device nodes (`/dev/tee0`, `/dev/teepriv0`, `/dev/tzasc`,
-  `/dev/tzlog`, `/dev/ion`, `tee-supplicant`) are mapped on G2/G3/N3. G2, G3
-  and N3 have both `09db...ta` and `e91c...ta` visible. G2 `19109` matches
-  static `01.12` live; G3 `38460` matches static `1600`; N3 `1300` build
-  `38448` matches static `1300` exactly (OP-TEE 3.2.0,
-  `/dev/tee0`/`/dev/teepriv0`, `tee-supplicant` PID 893).
+  `/dev/tzlog`, `/dev/ion`, `tee-supplicant`) are mapped on G2/G3/N3 and O4
+  Air Unit. G2 `19109` matches static `01.12` live; G3 `38460` matches static
+  `1600`; N3 `1300` build `38448` matches static `1300` exactly; O4 Air Unit
+  `29696` live (USB-only Charger mode, no battery) has four `/vendor/ta` files
+  (`09db…`, `e91c…`, `789463d1…`, `ad09a153…`) with full UUID/size/SHA-256
+  recorded in Track D, OP-TEE 3.2.0/anti-rollback `0xdc610101`, and no keyrepo
+  image.
 - Stock `dji_fw_verify` already works as a **legitimate decrypt oracle** for
   signed `PRAK`/`UFIE` images (G2 own `cfg.sig`/`2803`/`2805` live 2026-12-25
   plus all 15 `2805`, N3 `1100`/`1300` and N3 build `38448` own
   `1403`/`cfg.sig`/`2805`, G3 `1403` + `2803` + own `cfg.sig` live
-  2026-12-25).
+  2026-12-25, O4 `za530.cfg.sig` live 2026-12-25; O4 full `0802` oracle
+  blocked on free scratch storage on the USB-only unit).
 - G2 live keyrepo `0x41` returned rc `0` / **pack version `1`** (stock
   `amt_util_factory keyrepo read_version` agrees); `0x43` candidate names
-  returned `0xffffffff` origin 4, so no key lengths/material were read. G3 and
-  N3 keyrepo `0x41` (and N3 `0x43`) returned `0xffffffff` origin 4 (no
-  keyrepo image); all three units stayed alive with unchanged `boot_id`.
+  returned `0xffffffff` origin 4, so no key lengths/material were read. G3,
+  N3 and O4 keyrepo `0x41` (plus N3/O4 `0x43`) returned `0xffffffff` origin 4
+  (no keyrepo image); all units stayed alive with unchanged `boot_id`.
 - TA client protocols are mapped:
   - fw_util TA `09db16c0-873b-4fed-b87ea5d2b86293a2` (`djita`) commands `0..6`;
   - keyrepo/AMT TA `e91c9402-64a0-470f-88e7bf5d3c606b6a` (`teeta`) commands
