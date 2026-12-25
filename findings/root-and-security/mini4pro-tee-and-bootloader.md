@@ -1,6 +1,6 @@
 # DJI Mini 4 Pro TEE vulnerability chain and bootloader boundary
 
-[Boot and recovery](README.md) · [All findings](../README.md) · [Kernel `/dev/mem` gates](dji-kernel-subsystems.md) · [On-device fw_verify oracle](on-device-fw-verify-oracle.md)
+[Boot and recovery](README.md) · [All findings](../README.md) · [Kernel `/dev/mem` gates](dji-kernel-subsystems.md) · [On-device fw_verify oracle](on-device-fw-verify-oracle.md) · [TA/oracle work plan](ta-oracle-workplan.md)
 
 **Status:** EXTERNAL public disclosure (Black Alps 2026 talk and NCSC/CYD
 advisories, 9 December 2026); not reproduced in this repository. The chain
