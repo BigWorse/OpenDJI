@@ -85,7 +85,43 @@ The talk’s closing claim about disabling “integrity using code execution in 
 TEEs” should be read against the narrower CVE descriptions above; the public
 advisories do not claim a dm-verity/verified-boot bypass.
 
-## 5. Relevance to OpenDJI devices
+## 5. OpenDJI's own TA / oracle position
+
+OpenDJI already has the client/interface side of a closely related path,
+documented in [`on-device-fw-verify-oracle.md`](on-device-fw-verify-oracle.md),
+[`crypto-and-containers.md`](crypto-and-containers.md) and
+[`../firmware/zv300-post-closeout-deep-dives.md`](../firmware/zv300-post-closeout-deep-dives.md)
+§3:
+
+- **Legitimate on-device decrypt oracle:** rooted stock `dji_fw_verify` →
+  `libfw_util.so` → `libfw_util_ca.so` → fw_util TA
+  `09db16c0-873b-4fed-b87ea5d2b86293a2` (`djita`, `/vendor/ta/09db...ta`) →
+  plaintext output. Live-verified on G2 `2803` and all 15 ZV900 `2805` builds
+  and on N3 `01.00.1100`/`01.00.1300` `2805` builds; no flashing. It unwraps
+  signed-only `PRAK`/`UFIE` content, not the boot-chain `TBIE` containers.
+- **TA protocol mapped:** fw_util TEEC commands `0..6`; keyrepo/AMT TA
+  `e91c9402-64a0-470f-88e7bf5d3c606b6a` (`teeta`, `/vendor/ta/e91c...ta`)
+  TEEC commands `0x40` pack update, `0x41` pack version, `0x42` read key,
+  `0x43` key length, with `<32`-char key names and version selectors.
+- **Live TA surface:** `/dev/tee0`/`/dev/teepriv0`, `tee-supplicant`,
+  `/dev/ion`, TZASC `f5f00000`, OP-TEE 3.2; N3 `dji_services` has `/dev/tee*`
+  policy access.
+- **What is still missing on our side:** the TA implementations on disk are
+  encrypted/signed (`djita`, `teeta` are `TZTA`), the fw_util TA rejects
+  `TBIE` targets with `0xffff000a`/zero-filled output, keyrepo has no image
+  (`0xffffffff`), explicit key/version flags fail `0xffff0006`, and a
+  320-candidate / 1,280-attempt key search had 0 passes. A direct `fw_util_load`
+  on `ss_dsp0.fw` caused an OP-TEE panic/reset and is not a safe probe.
+- **Contrast with the Mini 4 Pro chain:** that work supplied the missing TA
+  memory-safety step — a FW Verify TA TOCTOU that decrypts TA images protected
+  by device keys, then an AMT TA OOB/stack bug with a `derive_key` primitive.
+  Our oracle currently gives plaintext application/OTA images, not TA images
+  or `derive_key`; testing whether our fw_util TA versions share the TOCTOU
+  pattern (starting read-only/side-effect-bounded on owned bench hardware) is
+  the natural bridge from our existing work to TA internals. Do not repeat
+  blind `fw_util_load` or TA fuzzing that previously reset the device.
+
+## 6. Relevance to OpenDJI devices
 
 - **`dji_blackbox` path injection** is the same class as the goggles/O4
   `19/31` log-export RCE in [`../o4/o4-air-unit-hardware.md`](../o4/o4-air-unit-hardware.md)
