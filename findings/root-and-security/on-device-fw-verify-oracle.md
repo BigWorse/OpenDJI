@@ -154,6 +154,26 @@ filesystem; use a unique scratch directory on partitions with enough free
 space (for example input on `/blackbox/system/` and output on `/data` or
 `/blackbox` when free), then remove both files.
 
+### ZV902 G3 2026-12-25 live validation (`1403`)
+
+On rooted Goggles 3 (`e3t_zv902`, build `38460`, `10.00.67.17`, SD-OS,
+`uid=0`, Permissive), the stock CLI decrypted the G3's own official
+`1403` module (`zv902_1403_v48.00.00.84_20260114.pro.fw.sig`, container
+68,288 B) without flashing:
+
+```text
+/system/bin/dji_fw_verify -n 1403 -c 1403 -o <scratch>/out_1403.bin <scratch>/in_1403.sig
+verify pass
+RC=0
+output 67,652 B, MD5 2c227b4b35c0cbba261ce7ea2de0afd1
+```
+
+The MD5 matches the G3 `zv902.cfg.sig` `md5_unsign` entry. Host-pulled copy
+matched the device output byte-for-byte; the device-side scratch directory was
+removed afterwards. No partition, slot, `/system` or `/vendor` write was made.
+This closes the G3 own-package oracle gap noted in earlier passes; cross-model
+G2 modules still must not be assumed to decrypt.
+
 ## 3. Safe operating bounds
 
 - **Prerequisite:** root ADB/TEE access on the device (`uid=0`, `/dev/tee0`
@@ -195,11 +215,12 @@ assume that keys, TA policy or the `UFIE` key family are shared across models.
   validation on 2026-12-24 unlocked both `UFIE`-sealed `2805` builds
   (`01.00.1100` and `01.00.1300`) with output sizes/MD5s matching their
   `zv300.cfg.sig` `md5_unsign` values (see the N3 table above).
-- **Goggles 3 (`ZV902`):** the analogous `dji_fw_verify`/TA path should be
-  checked against a G3's own packages before claiming support. A G3 used as an
-  oracle for G2 `E3T`/`UFIE` modules was measured to reject them with
-  `0xFFFF0007` (bad state); cross-model keys are not shared. G3 packages and
-  other `enc_key` types need their own live verification.
+- **Goggles 3 (`ZV902`):** own-package support is **LIVE-verified** on build
+  `38460`/`10.00.67.17` (`1403`, 67,652 B, MD5
+  `2c227b4b35c0cbba261ce7ea2de0afd1` matching G3 cfg `md5_unsign`). A G3 used as
+  an oracle for G2 `E3T`/`UFIE` modules was measured to reject them with
+  `0xFFFF0007` (bad state); cross-model keys are not shared. Other G3 packages
+  and `enc_key` types remain per-package verification.
 - **Other rooted DJI Android AP devices (including air units):** expect the
   same pattern where the stock update stack calls `dji_fw_verify` and the
   firmware TA is present. Each model can have a different TA UUID, key family,

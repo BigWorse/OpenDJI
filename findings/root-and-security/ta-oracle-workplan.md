@@ -14,10 +14,12 @@ and public context are in
 ## 1. Where we are
 
 - Root/ADB and TEE device nodes (`/dev/tee0`, `/dev/teepriv0`, `/dev/tzasc`,
-  `/dev/ion`, `tee-supplicant`) are mapped on G2/N3; G2 is currently connected
-  in root ADB with both `09db...ta` and `e91c...ta` visible.
+  `/dev/ion`, `tee-supplicant`) are mapped on G2/G3/N3. G2 and G3 have both
+  `09db...ta` and `e91c...ta` visible; G3 `38460` live read-only probe matches
+  the static `1600` TA/client hashes.
 - Stock `dji_fw_verify` already works as a **legitimate decrypt oracle** for
-  signed `PRAK`/`UFIE` images (G2 `2803` + all 15 `2805`, N3 `1100`/`1300`).
+  signed `PRAK`/`UFIE` images (G2 `2803` + all 15 `2805`, N3 `1100`/`1300`,
+  G3 `1403` live 2026-12-25).
 - TA client protocols are mapped:
   - fw_util TA `09db16c0-873b-4fed-b87ea5d2b86293a2` (`djita`) commands `0..6`;
   - keyrepo/AMT TA `e91c9402-64a0-470f-88e7bf5d3c606b6a` (`teeta`) commands
