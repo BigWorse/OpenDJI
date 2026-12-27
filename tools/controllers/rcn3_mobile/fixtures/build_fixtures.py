@@ -14,8 +14,10 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[3] / "duml"))
 
-from rcn3_duml import encode, Frame  # noqa: E402
+from rcn3_duml import Frame  # noqa: E402
+from duml.frame import encode  # noqa: E402
 
 
 def _frame(sender: int, receiver: int, seq: int, cmd_type: int,
@@ -59,21 +61,25 @@ def main() -> int:
 
     out["frames"]["live_06_01_25"] = {
         "source": "LIVE",
+        "log_ref": "logs/01-probe.txt; logs/02-sticks.txt",
         "note": "06/01 reply 25 B (0x0e -> 0x2a in logs/01-probe.txt)",
         **_frame(0x0E, 0x2A, 0x5009, 0x80, 0x06, 0x01, live25),
     }
     out["frames"]["live_06_27_45_a"] = {
         "source": "LIVE",
+        "log_ref": "logs/01-probe.txt",
         "note": "06/27 reply 45 B with byte 19 = 0x17 (logs/01-probe.txt)",
         **_frame(0x06, 0x2A, 0x500A, 0x80, 0x06, 0x27, live45_a),
     }
     out["frames"]["live_06_27_45_b"] = {
         "source": "LIVE",
+        "log_ref": "logs/02-sticks.txt",
         "note": "06/27 reply 45 B with byte 19 = 0x18 (logs/02-sticks.txt)",
         **_frame(0x06, 0x2A, 0x5203, 0x80, 0x06, 0x27, live45_b),
     }
     out["frames"]["live_06_1e_6_push"] = {
         "source": "LIVE",
+        "log_ref": "logs/01-probe.txt; logs/02-sticks.txt",
         "note": "06/1e push 6 B (0x06 -> 0x0a, seq 1, type 0x20)",
         **_frame(0x06, 0x0A, 0x0001, 0x20, 0x06, 0x1E, live6),
     }

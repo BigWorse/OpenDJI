@@ -3,6 +3,7 @@
   "frames": {
     "live_06_01_25": {
       "source": "LIVE",
+      "log_ref": "logs/01-probe.txt; logs/02-sticks.txt",
       "note": "06/01 reply 25 B (0x0e -> 0x2a in logs/01-probe.txt)",
       "payload_hex": "00000004000004000004000004000004000004000004000004",
       "payload_len": 25,
@@ -11,6 +12,7 @@
     },
     "live_06_27_45_a": {
       "source": "LIVE",
+      "log_ref": "logs/01-probe.txt",
       "note": "06/27 reply 45 B with byte 19 = 0x17 (logs/01-probe.txt)",
       "payload_hex": "002000000038084708e707c7074707000010001700000000000000000000000000000000000000000000000000",
       "payload_len": 45,
@@ -19,6 +21,7 @@
     },
     "live_06_27_45_b": {
       "source": "LIVE",
+      "log_ref": "logs/02-sticks.txt",
       "note": "06/27 reply 45 B with byte 19 = 0x18 (logs/02-sticks.txt)",
       "payload_hex": "002000000038084708e707c8074707000010001800000000000000000000000000000000000000000000000000",
       "payload_len": 45,
@@ -27,6 +30,7 @@
     },
     "live_06_1e_6_push": {
       "source": "LIVE",
+      "log_ref": "logs/01-probe.txt; logs/02-sticks.txt",
       "note": "06/1e push 6 B (0x06 -> 0x0a, seq 1, type 0x20)",
       "payload_hex": "280a00006401",
       "payload_len": 6,

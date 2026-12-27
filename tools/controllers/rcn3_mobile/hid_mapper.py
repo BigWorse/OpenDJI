@@ -17,21 +17,34 @@ Report layout (17 bytes, report ID 0x01, all multi-byte fields little-endian):
                     bit3 buttons timeout/neutral
                     bit4 axes format unmapped (e.g. live 25 B 06/01)
                     bit5 buttons format unmapped (e.g. live 45 B 06/27)
+                    bit6 axes mapping is UNVERIFIED/PUBLIC_CLAIM
+                    bit7 buttons mapping is UNVERIFIED/PUBLIC_CLAIM
 
 The same layout is mirrored in ``rcn3_hid_protocol.h``.  The default watchdog
 is 250 ms: sticks and buttons are forced neutral/cleared when no fresh mapped
-sample arrived within that window.  A receiver (ESP32/Android) should apply
-the same timeout independently as a second safety layer.
+sample arrived within that window.  Time must be finite and monotonic: a
+non-finite or backwards step fails safe to neutral/stale and clears the stale
+timestamps.  A receiver (ESP32/Android) should apply the same timeout
+independently as a second safety layer.
+
+PUBLIC_CLAIM layouts (public 38 B / 58 B) are opt-in: ``HidMapper`` defaults
+to ``allow_public_claim=False`` and fails safe to neutral if one appears.  When
+enabled for offline demos/tests, reports still carry AXES_UNVERIFIED /
+BUTTONS_UNVERIFIED flags so a runtime can choose to ignore them.
 """
 
 from __future__ import annotations
 
+import math
 import struct
 from dataclasses import dataclass
 from typing import Sequence
 
 try:  # package import and direct-script import both work
     from .rcn3_duml import (
+        HYPOTHESIS,
+        PUBLIC_CLAIM,
+        UNVERIFIED,
         ButtonsFrame,
         ChannelFrame,
         RcN3Decoder,
@@ -39,6 +52,9 @@ try:  # package import and direct-script import both work
     )
 except ImportError:  # pragma: no cover
     from rcn3_duml import (  # type: ignore
+        HYPOTHESIS,
+        PUBLIC_CLAIM,
+        UNVERIFIED,
         ButtonsFrame,
         ChannelFrame,
         RcN3Decoder,
@@ -63,6 +79,10 @@ FLAG_BUTTONS_VALID = 0x04
 FLAG_BUTTONS_TIMEOUT = 0x08
 FLAG_AXES_UNMAPPED = 0x10
 FLAG_BUTTONS_UNMAPPED = 0x20
+FLAG_AXES_UNVERIFIED = 0x40
+FLAG_BUTTONS_UNVERIFIED = 0x80
+
+_UNVERIFIED_FIELD_FLAGS = frozenset({PUBLIC_CLAIM, UNVERIFIED, HYPOTHESIS})
 
 # Button bits
 BTN_FN = 1 << 0
@@ -246,14 +266,19 @@ class HidReport:
                 raise ValueError("axis out of normalized range")
         if not (0 <= self.buttons <= 0xFFFF):
             raise ValueError("buttons must fit uint16")
-        if not (0 <= self.mode <= 0xFF):
-            raise ValueError("mode must fit uint8")
+        if not (0 <= self.mode <= MODE_UNKNOWN):
+            raise ValueError("mode must be in 0..3")
         if not (0 <= self.flags <= 0xFF):
             raise ValueError("flags must fit uint8")
 
     @property
     def neutral(self) -> bool:
-        return all(v == 0 for v in self.axes)
+        """True only when sticks are centered, no buttons and mode unknown."""
+        return (
+            all(v == 0 for v in self.axes)
+            and self.buttons == 0
+            and self.mode == MODE_UNKNOWN
+        )
 
     def pack(self) -> bytes:
         return struct.pack(
@@ -298,11 +323,18 @@ class HidMapper:
         self,
         calibration: CalibrationSet | None = None,
         watchdog_s: float = WATCHDOG_DEFAULT_S,
+        *,
+        allow_public_claim: bool = False,
     ) -> None:
-        if watchdog_s <= 0:
-            raise ValueError("watchdog_s must be positive")
+        try:
+            watchdog = float(watchdog_s)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("watchdog_s must be a finite positive number") from exc
+        if not math.isfinite(watchdog) or watchdog <= 0:
+            raise ValueError("watchdog_s must be a finite positive number")
         self.calibration = calibration or CalibrationSet.public_rcn3()
-        self.watchdog_s = float(watchdog_s)
+        self.watchdog_s = watchdog
+        self.allow_public_claim = bool(allow_public_claim)
         self._axes: tuple[int, ...] = (0,) * AXIS_COUNT
         self._buttons = 0
         self._mode = MODE_UNKNOWN
@@ -312,11 +344,26 @@ class HidMapper:
         self._buttons_valid = False
         self._axes_unmapped = False
         self._buttons_unmapped = False
+        self._axes_unverified = False
+        self._buttons_unverified = False
         self._last_status: StatusFrame | None = None
 
     @property
     def last_status(self) -> StatusFrame | None:
         return self._last_status
+
+    @staticmethod
+    def _finite_time(value: float) -> float | None:
+        """Return a finite float timestamp, or None for nan/inf/bad clock."""
+        try:
+            t = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return t if math.isfinite(t) else None
+
+    @staticmethod
+    def _is_unverified(flag: str | None) -> bool:
+        return flag in _UNVERIFIED_FIELD_FLAGS
 
     def apply_channels(self, event: ChannelFrame, now: float) -> None:
         if event.axes is None:
@@ -325,11 +372,30 @@ class HidMapper:
             self._last_axes = None
             self._axes_valid = False
             self._axes_unmapped = True
+            self._axes_unverified = False
+            return
+        unverified = self._is_unverified(event.field_flags.get("axes"))
+        t = self._finite_time(now)
+        if t is None or (self._last_axes is not None and t < self._last_axes):
+            # Non-finite or backwards clock: never treat old state as fresh.
+            self._axes = (0,) * AXIS_COUNT
+            self._last_axes = None
+            self._axes_valid = False
+            self._axes_unmapped = False
+            self._axes_unverified = unverified
+            return
+        if unverified and not self.allow_public_claim:
+            self._axes = (0,) * AXIS_COUNT
+            self._last_axes = None
+            self._axes_valid = False
+            self._axes_unmapped = False
+            self._axes_unverified = True
             return
         self._axes = self.calibration.normalize_all(event.axes)
-        self._last_axes = float(now)
+        self._last_axes = t
         self._axes_valid = True
         self._axes_unmapped = False
+        self._axes_unverified = unverified
 
     def apply_buttons(self, event: ButtonsFrame, now: float) -> None:
         if event.buttons is None or event.mode is None:
@@ -338,6 +404,25 @@ class HidMapper:
             self._last_buttons = None
             self._buttons_valid = False
             self._buttons_unmapped = True
+            self._buttons_unverified = False
+            return
+        unverified = self._is_unverified(event.field_flags.get("buttons"))
+        t = self._finite_time(now)
+        if t is None or (self._last_buttons is not None and t < self._last_buttons):
+            self._buttons = 0
+            self._mode = MODE_UNKNOWN
+            self._last_buttons = None
+            self._buttons_valid = False
+            self._buttons_unmapped = False
+            self._buttons_unverified = unverified
+            return
+        if unverified and not self.allow_public_claim:
+            self._buttons = 0
+            self._mode = MODE_UNKNOWN
+            self._last_buttons = None
+            self._buttons_valid = False
+            self._buttons_unmapped = False
+            self._buttons_unverified = True
             return
         mask = 0
         for name, bit in PUBLIC_BUTTON_TO_HID.items():
@@ -345,50 +430,90 @@ class HidMapper:
                 mask |= bit
         self._buttons = mask & 0xFFFF
         self._mode = MODE_CODES.get(event.mode, MODE_UNKNOWN)
-        self._last_buttons = float(now)
+        self._last_buttons = t
         self._buttons_valid = True
         self._buttons_unmapped = False
+        self._buttons_unverified = unverified
 
     def apply_status(self, event: StatusFrame) -> None:
-        # Status is not part of the 17-byte HID input report; kept for callers.
+        # Status is not part of the 17-byte HID input report and does NOT
+        # refresh the axes/buttons watchdog timestamps.
         self._last_status = event
 
     def build_report(self, now: float) -> HidReport:
         flags = 0
         axes = (0,) * AXIS_COUNT
-        axes_fresh = (
-            self._axes_valid
-            and self._last_axes is not None
-            and (float(now) - self._last_axes) <= self.watchdog_s
-        )
-        if axes_fresh:
-            axes = self._axes
-            flags |= FLAG_AXES_VALID
-        else:
-            flags |= FLAG_AXES_TIMEOUT
-        if self._axes_unmapped:
-            flags |= FLAG_AXES_UNMAPPED
-
         buttons = 0
         mode = MODE_UNKNOWN
-        buttons_fresh = (
-            self._buttons_valid
-            and self._last_buttons is not None
-            and (float(now) - self._last_buttons) <= self.watchdog_s
-        )
-        if buttons_fresh:
-            buttons = self._buttons
-            mode = self._mode
-            flags |= FLAG_BUTTONS_VALID
+
+        now_t = self._finite_time(now)
+        if now_t is None:
+            # Non-finite clock is unsafe: clear freshness for both streams.
+            self._axes = (0,) * AXIS_COUNT
+            self._buttons = 0
+            self._mode = MODE_UNKNOWN
+            self._last_axes = None
+            self._last_buttons = None
+            self._axes_valid = False
+            self._buttons_valid = False
         else:
-            flags |= FLAG_BUTTONS_TIMEOUT
+            if self._last_axes is not None and now_t < self._last_axes:
+                # Backwards clock step: invalidate, do not treat as fresh.
+                self._axes = (0,) * AXIS_COUNT
+                self._last_axes = None
+                self._axes_valid = False
+            if self._last_buttons is not None and now_t < self._last_buttons:
+                self._buttons = 0
+                self._mode = MODE_UNKNOWN
+                self._last_buttons = None
+                self._buttons_valid = False
+
+            axes_fresh = (
+                self._axes_valid
+                and self._last_axes is not None
+                and (now_t - self._last_axes) <= self.watchdog_s
+            )
+            if axes_fresh:
+                axes = self._axes
+                flags |= FLAG_AXES_VALID
+            else:
+                flags |= FLAG_AXES_TIMEOUT
+            if self._axes_unmapped:
+                flags |= FLAG_AXES_UNMAPPED
+            if self._axes_unverified:
+                flags |= FLAG_AXES_UNVERIFIED
+
+            buttons_fresh = (
+                self._buttons_valid
+                and self._last_buttons is not None
+                and (now_t - self._last_buttons) <= self.watchdog_s
+            )
+            if buttons_fresh:
+                buttons = self._buttons
+                mode = self._mode
+                flags |= FLAG_BUTTONS_VALID
+            else:
+                flags |= FLAG_BUTTONS_TIMEOUT
+            if self._buttons_unmapped:
+                flags |= FLAG_BUTTONS_UNMAPPED
+            if self._buttons_unverified:
+                flags |= FLAG_BUTTONS_UNVERIFIED
+            return HidReport(axes=tuple(axes), buttons=buttons, mode=mode, flags=flags)
+
+        # Non-finite timestamp path: everything stale/neutral.
+        flags |= FLAG_AXES_TIMEOUT | FLAG_BUTTONS_TIMEOUT
+        if self._axes_unmapped:
+            flags |= FLAG_AXES_UNMAPPED
+        if self._axes_unverified:
+            flags |= FLAG_AXES_UNVERIFIED
         if self._buttons_unmapped:
             flags |= FLAG_BUTTONS_UNMAPPED
-
+        if self._buttons_unverified:
+            flags |= FLAG_BUTTONS_UNVERIFIED
         return HidReport(axes=tuple(axes), buttons=buttons, mode=mode, flags=flags)
 
     def force_neutral(self) -> None:
-        """Immediately clear live state (e.g. USB/serial link lost)."""
+        """Immediately clear all live state and cached status."""
         self._axes = (0,) * AXIS_COUNT
         self._buttons = 0
         self._mode = MODE_UNKNOWN
@@ -398,6 +523,9 @@ class HidMapper:
         self._buttons_valid = False
         self._axes_unmapped = False
         self._buttons_unmapped = False
+        self._axes_unverified = False
+        self._buttons_unverified = False
+        self._last_status = None
 
 
 class MobileBridgeSimulator:
@@ -442,6 +570,8 @@ __all__ = [
     "FLAG_BUTTONS_TIMEOUT",
     "FLAG_AXES_UNMAPPED",
     "FLAG_BUTTONS_UNMAPPED",
+    "FLAG_AXES_UNVERIFIED",
+    "FLAG_BUTTONS_UNVERIFIED",
     "BTN_FN",
     "BTN_PHOTO_VIDEO",
     "BTN_SHUTTER",

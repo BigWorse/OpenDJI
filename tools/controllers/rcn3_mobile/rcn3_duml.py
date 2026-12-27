@@ -3,7 +3,9 @@
 This module is deliberately *receive-only*: it parses validated DUML v1
 frames from an abstract byte stream (what a CDC-ACM reader would hand it)
 and decodes the RC-N3 command set 0x06 that we observed or that is publicly
-claimed:
+claimed.  There is no transport and no frame serializer/encoder exported
+here; fixtures and tests import ``encode`` directly from the repository
+codec when they need to construct synthetic wire bytes:
 
     06/01  channels / stick values
     06/27  detection info (mode / buttons in the public layout)
@@ -43,6 +45,7 @@ if str(_DUML_DIR) not in sys.path:
 
 from duml.frame import (  # noqa: E402
     HEADER_LEN,
+    MAX_FRAME,
     SYNC,
     Frame,
     FrameError,
@@ -50,7 +53,6 @@ from duml.frame import (  # noqa: E402
     crc8,
     crc16,
     decode,
-    encode,
 )
 
 # ---------------------------------------------------------------------------
@@ -75,6 +77,19 @@ CMD_ID_STATUS = 0x1E
 OWNER_GATED_COMMANDS = {
     (0x06, 0x24): "06/24 simulator/fast input mode: owner-gated, never sent here",
 }
+
+# Expected RX direction on the RC-N3 CDC-ACM stream (LIVE logs show
+# controller senders 0x06/0x0e and host receivers 0x0a/0x2a).  Request frames
+# (0x40/0x42) and frames from other addresses are ignored by parse_frame().
+CONTROLLER_SENDERS = frozenset({0x06, 0x0E})
+HOST_RECEIVERS = frozenset({0x0A, 0x2A})
+RX_PUSH_CMD_TYPES = frozenset({0x00, 0x20})  # codec PUSH=0x00, live push=0x20
+
+
+def _is_device_rx_cmd_type(cmd_type: int) -> bool:
+    """True for device replies (high bit set) and observed push types."""
+    return bool(cmd_type & 0x80) or cmd_type in RX_PUSH_CMD_TYPES
+
 
 # Public-claim RC-N3 38 B layout: five uint16 LE values (DengXiaoping8964 /
 # eraycn / gladiusxosmium claims summarised in
@@ -247,12 +262,21 @@ def _decode_buttons(frame: Frame) -> ButtonsFrame:
 
     if n == 58 and n > PUBLIC_BUTTONS_OFFSET_58:
         mode_raw = p[PUBLIC_MODE_OFFSET_58]
-        mode = PUBLIC_MODE_MAP_58.get(mode_raw)
+        mode = PUBLIC_MODE_MAP_58.get(mode_raw, "UNKNOWN")
         buttons_raw = p[PUBLIC_BUTTONS_OFFSET_58]
         buttons = {
             name: bool(buttons_raw & mask)
             for name, mask in PUBLIC_BUTTON_MASKS_58.items()
         }
+        warnings = [
+            "PUBLIC_CLAIM 58 B layout: mode byte 28 is 0x00 S / 0x10 N / "
+            "0x20 C; button bits at byte 29 are not verified on our unit",
+        ]
+        if mode == "UNKNOWN":
+            warnings.append(
+                f"mode byte {mode_raw:#04x} is not in the public S/N/C map; "
+                "kept as UNKNOWN (format is still mapped)"
+            )
         return ButtonsFrame(
             frame=frame,
             fmt="public_58",
@@ -266,10 +290,7 @@ def _decode_buttons(frame: Frame) -> ButtonsFrame:
                 "mode": PUBLIC_CLAIM,
                 "buttons": PUBLIC_CLAIM,
             },
-            warnings=(
-                "PUBLIC_CLAIM 58 B layout: mode byte 28 is 0x00 S / 0x10 N / "
-                "0x20 C; button bits at byte 29 are not verified on our unit",
-            ),
+            warnings=tuple(warnings),
         )
 
     return ButtonsFrame(
@@ -319,7 +340,16 @@ def _decode_status(frame: Frame) -> StatusFrame:
 
     if n == 19:
         raw_pct = p[PUBLIC_BATTERY_OFFSET_19]
-        battery = raw_pct if 0 <= raw_pct <= 100 else None
+        valid_battery = 0 <= raw_pct <= 100
+        battery = raw_pct if valid_battery else None
+        warnings = [
+            "PUBLIC_CLAIM 19 B 06/1e layout: byte 15 = battery percent; "
+            "not reproduced on our live firmware",
+        ]
+        if not valid_battery:
+            warnings.append(
+                f"battery byte {raw_pct} is outside 0..100; kept as None/unmapped"
+            )
         return StatusFrame(
             frame=frame,
             fmt="public_19",
@@ -328,12 +358,9 @@ def _decode_status(frame: Frame) -> StatusFrame:
             hypotheses={},
             field_flags={
                 "payload": PUBLIC_CLAIM,
-                "battery_percent": PUBLIC_CLAIM,
+                "battery_percent": PUBLIC_CLAIM if valid_battery else UNMAPPED,
             },
-            warnings=(
-                "PUBLIC_CLAIM 19 B 06/1e layout: byte 15 = battery percent; "
-                "not reproduced on our live firmware",
-            ),
+            warnings=tuple(warnings),
         )
 
     return StatusFrame(
@@ -350,10 +377,19 @@ def _decode_status(frame: Frame) -> StatusFrame:
 def parse_frame(frame: Frame) -> RcEvent | None:
     """Decode one validated DUML frame into an RC-N3 event, or return None.
 
-    Only RC-N3 command set 0x06 ids 0x01/0x27/0x1e are interpreted.  All
-    other frames are left to the caller (e.g. identity queries/status pushes).
+    Only device-originated RX frames on RC-N3 command set 0x06 ids
+    0x01/0x27/0x1e are interpreted: sender must be a controller target
+    (0x06/0x0e), receiver a known host address (0x0a/0x2a), and cmd_type a
+    reply (high bit set) or push (0x00/0x20).  Host request frames
+    (cmd_type 0x40/0x42) are ignored even if their payload matches.
     """
     if frame.cmd_set != CMD_SET_RC:
+        return None
+    if frame.sender not in CONTROLLER_SENDERS:
+        return None
+    if frame.receiver not in HOST_RECEIVERS:
+        return None
+    if not _is_device_rx_cmd_type(frame.cmd_type):
         return None
     if frame.cmd_id == CMD_ID_CHANNELS:
         return _decode_channels(frame)
@@ -373,11 +409,19 @@ class DumlStreamParser:
     Feed arbitrary chunks (including partial frames and leading garbage).
     Complete, CRC-validated frames are returned in order.  No device is
     opened by this class.
+
+    If a false 0x55 header (even with a valid CRC8 and a large claimed
+    length) is incomplete at offset 0, the parser scans ahead for a complete
+    CRC-valid frame already in the buffer instead of waiting blindly for up
+    to MAX_FRAME (1023) bytes.  ``max_buffer`` cannot be configured below
+    MAX_FRAME, and buffered candidate frames are never silently truncated.
     """
 
     def __init__(self, max_buffer: int = 4096) -> None:
-        if max_buffer < 16:
-            raise ValueError("max_buffer too small")
+        if max_buffer < MAX_FRAME:
+            raise ValueError(
+                f"max_buffer must be >= MAX_FRAME ({MAX_FRAME}), got {max_buffer}"
+            )
         self.max_buffer = max_buffer
         self._buf = bytearray()
         self.frames_parsed = 0
@@ -388,7 +432,30 @@ class DumlStreamParser:
         return len(self._buf)
 
     def reset(self) -> None:
+        """Clear buffered bytes and all parser counters."""
         self._buf.clear()
+        self.frames_parsed = 0
+        self.bytes_skipped = 0
+
+    def _scan_ahead_for_frame(self) -> tuple[int, Frame, int] | None:
+        """Find a complete valid frame starting after offset 0, if any."""
+        buf = bytes(self._buf)
+        pos = 1
+        while True:
+            pos = buf.find(SYNC, pos)
+            if pos < 0:
+                return None
+            remaining = len(buf) - pos
+            if remaining >= HEADER_LEN:
+                if crc8(buf[pos : pos + 3]) != buf[pos + 3]:
+                    pos += 1
+                    continue
+            try:
+                frame, used = decode(buf[pos:])
+            except (NeedMoreData, FrameError):
+                pos += 1
+                continue
+            return pos, frame, used
 
     def feed(self, data: bytes | bytearray | memoryview) -> list[Frame]:
         if not data:
@@ -407,8 +474,7 @@ class DumlStreamParser:
                 self.bytes_skipped += sync
 
             # Validate the 4-byte header as soon as it is available.  This
-            # avoids stalling on a false 0x55 whose claimed length never
-            # arrives, and lets a real frame behind it be found immediately.
+            # avoids stalling on a false 0x55 whose header CRC is bad.
             if len(self._buf) >= HEADER_LEN:
                 if crc8(bytes(self._buf[:3])) != self._buf[3]:
                     del self._buf[0]
@@ -418,7 +484,14 @@ class DumlStreamParser:
             try:
                 frame, used = decode(bytes(self._buf))
             except NeedMoreData:
-                break
+                # A false 0x55 with a valid CRC8 and a long claimed length
+                # must not block a complete valid frame already buffered.
+                resync = self._scan_ahead_for_frame()
+                if resync is None:
+                    break
+                offset, frame, used = resync
+                del self._buf[:offset]
+                self.bytes_skipped += offset
             except FrameError:
                 del self._buf[0]
                 self.bytes_skipped += 1
@@ -428,10 +501,6 @@ class DumlStreamParser:
             self.frames_parsed += 1
             del self._buf[:used]
 
-        if len(self._buf) > self.max_buffer:
-            drop = len(self._buf) - self.max_buffer
-            del self._buf[:drop]
-            self.bytes_skipped += drop
         return out
 
 
@@ -466,6 +535,9 @@ __all__ = [
     "OWNER_GATED_COMMANDS",
     "PUBLIC_AXIS_OFFSETS_38",
     "PUBLIC_AXIS_ROLES_38",
+    "CONTROLLER_SENDERS",
+    "HOST_RECEIVERS",
+    "RX_PUSH_CMD_TYPES",
     "ChannelFrame",
     "ButtonsFrame",
     "StatusFrame",
@@ -479,5 +551,4 @@ __all__ = [
     "crc8",
     "crc16",
     "decode",
-    "encode",
 ]

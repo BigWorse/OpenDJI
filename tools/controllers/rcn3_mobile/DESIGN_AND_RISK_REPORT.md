@@ -13,13 +13,13 @@ Etiketter genomgående: **LIVE** = observerat på vår RC-N3 i live-loggarna 202
 
 | Fil | Syfte |
 |---|---|
-| `rcn3_duml.py` | Ren DUML-inputparser för abstraherad CDC-ACM-byteström. Läser/validerar DUML v1 via repo-codec `tools/duml/duml/frame.py`, delar upp strömmen med CRC-baserad resynk och tolkar RC-N3 set `0x06`: `06/01`, `06/27`, `06/1e`. Separerar LIVE-varianter (25/45/6 B) från PUBLIC_CLAIM-varianter (38/58/19 B). **Ingen TX-funktion, inga hårdvaruimporter.** |
-| `hid_mapper.py` | Kalibrering/center, HID-reportlayout (6 axlar + knappar + mode + flaggor), watchdog med neutral vid timeout, fail-safe neutral för omappade LIVE-format, `HidReport.pack()/unpack()` samt `MobileBridgeSimulator` som kör råa DUML-bytes → HID-reports offline. |
-| `rcn3_hid_protocol.h` | Portabel C-header för ESP32/Android med samma 17-byte-report, flaggor, knappbitar, kalibreringshjälp `rcn3_hid_axis_from_raw()`, `rcn3_hid_pack()/unpack()` och neutral-generator. Endast protokoll/header; ingen BLE/USB-stack och ingen hårdvarukod. |
-| `fixtures/build_fixtures.py` | Reproducerbar offline-generator för `fixtures/frames.json`. |
-| `fixtures/frames.json` | 9 syntetiska DUML-ramar: 4 LIVE-payloadvarianter + 5 PUBLIC_CLAIM-layouter, alla med giltig CRC och rå payload. |
-| `simulate.py` | Offline demo: fixture-ramar → HID-reports (LIVE omappat → neutral; PUBLIC_CLAIM demo-mappning; watchdog → neutral). |
-| `tests/test_rcn3_duml.py`, `tests/test_hid_mapper.py`, `tests/hid_header_smoke.c` | 31 offline-tester inklusive C-header-kompilering/smoke-körning. |
+| `rcn3_duml.py` | Ren RX-DUML-parser för abstraherad CDC-ACM-byteström. Läser/validerar DUML v1 via repo-codec `tools/duml/duml/frame.py`, delar upp strömmen med CRC-baserad resynk (inkl. scan-ahead vid falsk `0x55` med giltig CRC8/lång längd) och tolkar RC-N3 set `0x06`: `06/01`, `06/27`, `06/1e` endast för enhetsriktade svar/pushar (kända senders/mottagare, inte request-ramar). Separerar LIVE-varianter (25/45/6 B) från PUBLIC_CLAIM-varianter (38/58/19 B). **Ingen transport/TX-funktion, ingen exporterad `encode`, inga hårdvaruimporter.** |
+| `hid_mapper.py` | Kalibrering/center, HID-reportlayout (6 axlar + knappar + mode + flaggor), watchdog med neutral vid timeout, krav på ändlig positiv watchdog samt ändlig/monoton tid (bakåtsteg → stale/neutral), opt-in PUBLIC_CLAIM-mappning (`allow_public_claim=False` default) med `AXES_UNVERIFIED`/`BUTTONS_UNVERIFIED`-flaggor, fail-safe neutral för omappade LIVE-format, `HidReport.pack()/unpack()` samt `MobileBridgeSimulator` som kör råa DUML-bytes → HID-reports offline. |
+| `rcn3_hid_protocol.h` | Portabel C-header för ESP32/Android med samma 17-byte-report, flaggor (inkl. unverified), knappbitar, kalibreringshjälp `rcn3_hid_axis_from_raw()` + `..._ext()` med dödgzon, `rcn3_hid_pack()/unpack()` (validerar axelrange/mode) och neutral-generator, med `_Static_assert` för struct-offsets/storlek. Endast protokoll/header; ingen BLE/USB-stack och ingen hårdvarukod. |
+| `fixtures/build_fixtures.py` | Reproducerbar offline-generator för `fixtures/frames.json` (importerar codecets `encode` direkt; produktionsexporten är ren RX). |
+| `fixtures/frames.json` | 9 syntetiska DUML-ramar: 4 LIVE-payloadvarianter (med `log_ref`) + 5 PUBLIC_CLAIM-layouter, alla med giltig CRC och rå payload. |
+| `simulate.py` | Offline demo: fixture-ramar → HID-reports (LIVE omappat → neutral; default-mapper avvisar PUBLIC_CLAIM → neutral; explicit opt-in demo med UNVERIFIED-flaggor; watchdog → neutral). |
+| `tests/test_rcn3_duml.py`, `tests/test_hid_mapper.py`, `tests/hid_header_smoke.c`, `tests/hid_header_probe.c` | 49 offline-tester inklusive C-header-kompilering/smoke, korsspråklig C/Python-paritet (konstanter, report-pack/unpack, axelnormalisering med dödgzon) och AST-skanning av produktionsmoduler. |
 | `TEST_RESULTS.txt` | Sparad testkörning (kommando + output + exit-kod). |
 
 Inga delade filer (`FINDINGS_LOG.md`, root-README, `tools/duml/*`, m.m.) har ändrats.
@@ -47,14 +47,18 @@ Källa: `findings/protocol/controller-gfsk-public-refs.md` §3.3 (DengXiaoping89
 | Route | Längd | Publik layout (PUBLIC_CLAIM) | Parserbeteende |
 |---|---|---|---|
 | `06/01` | **38 B** | fem `uint16 LE` på payload-offsets **13, 16, 19, 22, 25**; idle 1024, range ca 364…1684 | `fmt="public_38"`, `axes` i den ordningen, flaggat `PUBLIC_CLAIM`; fysiska axelroller/riktningar är **HYPOTHESIS** tills T2-korrelation. |
-| `06/27` | **58 B** | byte 28 = mode (`0x00` S, `0x10` N, `0x20` C); byte 29 = knappar (`0x02` Fn, `0x04` foto/video, `0x60` shutter, `0x80` pause) | `fmt="public_58"`, `mode`, `buttons_raw`, bool-dict; flaggat `PUBLIC_CLAIM`. |
-| `06/1e` | **19 B** | byte 15 = batteriprocent | `fmt="public_19"`, `battery_percent` (0…100 annars `None`); flaggat `PUBLIC_CLAIM`. |
+| `06/27` | **58 B** | byte 28 = mode (`0x00` S, `0x10` N, `0x20` C); byte 29 = knappar (`0x02` Fn, `0x04` foto/video, `0x60` shutter, `0x80` pause) | `fmt="public_58"`, `mode` (`UNKNOWN` för okänd mode-byte, med varning; knappar förblir mappade), `buttons_raw`, bool-dict; flaggat `PUBLIC_CLAIM`. |
+| `06/1e` | **19 B** | byte 15 = batteriprocent | `fmt="public_19"`, `battery_percent` (0…100; utanför intervallet → `None`, varning och `battery_percent` flaggat `UNMAPPED`); annars `PUBLIC_CLAIM`. |
 
-Andra längder ger `fmt="unknown_*"` med rå payload och varning. Icke-`0x06`-ramar ignoreras av RC-N3-decodern.
+Andra längder ger `fmt="unknown_*"` med rå payload och varning. Icke-`0x06`-ramar ignoreras av RC-N3-decodern. `parse_frame()` kräver enhetsriktad RX: sender i `{0x06, 0x0e}`, receiver i `{0x0a, 0x2a}` och `cmd_type` reply (hög bit satt, t.ex. live `0x80`/codec `0xc0`) eller push (`0x00`/live `0x20`); host-request `0x40`/`0x42` avkodas aldrig som svar även om payloaden matchar.
 
 ### 2.3 Strömhantering
 
 `DumlStreamParser` tar emot godtyckliga delchunks, tål skräp före/emellan ramar, falska `0x55`-synkar och korrupt CRC (ramen släpps, nästa giltiga ram hittas). Den använder `crc8`/`crc16` och `decode()` från `tools/duml/duml/frame.py`; inga egna CRC-varianter. Testet matar en byte i taget genom alla fixtures.
+
+- **Falsk `0x55` med giltig CRC8/lång längd:** om kandidaten vid offset 0 är ofullständig (`NeedMoreData`) söker parsern framåt i bufferten efter en redan komplett CRC-giltig ram i stället för att vänta blint på upp till `MAX_FRAME` (1023) byte. En efterföljande giltig ram släpps därför direkt; prefixet räknas i `bytes_skipped`.
+- **`max_buffer`:** måste vara `>= MAX_FRAME` (1023) – mindre värde avvisas med `ValueError`. Buffertar trunkeras aldrig; ett maxstort 1023-byte-ramverk kan matas i små delchunks.
+- **`reset()`:** nollställer både buffert och räknarna `frames_parsed`/`bytes_skipped`.
 
 ---
 
@@ -68,15 +72,19 @@ Andra längder ger `fmt="unknown_*"` med rå payload och varning. Icke-`0x06`-ra
 | 1 | 12 | `axes[6]` som `int16 LE`: `lx, ly, rx, ry, aux1, aux2`; område `-32767…+32767`, `0` = neutral/center |
 | 13 | 2 | `buttons` som `uint16 LE`: bit0 Fn, bit1 photo/video, bit2 shutter, bit3 pause |
 | 15 | 1 | `mode`: 0 = S, 1 = N, 2 = C, 3 = okänd/omappad |
-| 16 | 1 | `flags`: bit0 axes valid, bit1 axes timeout/neutral, bit2 buttons valid, bit3 buttons timeout/neutral, bit4 axes unmapped, bit5 buttons unmapped |
+| 16 | 1 | `flags`: bit0 axes valid, bit1 axes timeout/neutral, bit2 buttons valid, bit3 buttons timeout/neutral, bit4 axes unmapped, bit5 buttons unmapped, bit6 axes unverified/PUBLIC_CLAIM, bit7 buttons unverified/PUBLIC_CLAIM |
 
-**Neutral vid timeout/watchdog:** Standard **250 ms** (`WATCHDOG_DEFAULT_S`, `RCN3_HID_WATCHDOG_MS`). Axlar och knappar har separata tidsstämpel/watchdogs; när en källa är äldre än 250 ms blir dess axlar `0` respektive knappar `0`/mode okänd och timeout-flaggan sätts. Om ingen giltig mappad frame någonsin kommit är rapporten också neutral + `AXES_TIMEOUT`/`BUTTONS_TIMEOUT`. `force_neutral()`/`rcn3_hid_make_neutral()` finns för omedelbar nollning vid tappad USB-/BLE-länk. **Både sändare och mottagare (ESP32/Android) ska ha en egen watchdog** så BLE-bortfall aldrig lämnar fastnade spakar.
+**Neutral vid timeout/watchdog:** Standard **250 ms** (`WATCHDOG_DEFAULT_S`, `RCN3_HID_WATCHDOG_MS`). `HidMapper` kräver att `watchdog_s` är ett ändligt positivt tal (0/negativt/`nan`/`inf` avvisas) och att tiden är ändlig och monoton: `now` med `nan`/`inf` eller ett bakåtsteg (`now < last`) behandlas som stale, nollställer axlar/knappar/mode och rensar tidsstämplarna så gamla värden inte kan återuppstå; en ny giltig sample krävs för att bli frisk igen. Axlar och knappar har separata tidsstämplar/watchdogs; när en källa är äldre än 250 ms blir dess axlar `0` respektive knappar `0`/mode okänd och timeout-flaggan sätts. En statusframe (`06/1e`) rör aldrig watchdog-tidsstämplarna. Om ingen giltig mappad frame någonsin kommit är rapporten också neutral + `AXES_TIMEOUT`/`BUTTONS_TIMEOUT`. `force_neutral()`/`rcn3_hid_make_neutral()` finns för omedelbar nollning vid tappad USB-/BLE-länk (`force_neutral()` rensar även `last_status` och alla unverified/unmapped-flaggor). `HidReport.neutral` är `True` endast när alla axlar är 0, `buttons == 0` och `mode == okänd`. **Både sändare och mottagare (ESP32/Android) ska ha en egen watchdog** så BLE-bortfall aldrig lämnar fastnade spakar.
 
-**Kalibrering/center:** `AxisCalibration(min, center, max, invert, deadzone)` kräver `0 <= min < center < max <= 65535`, mappar linjärt med heltalsavrundning (samma formel i Python och C), stöder invertering och dödgzon. `CalibrationSet.public_rcn3()` använder publika default `364/1024/1684` (**PUBLIC_CLAIM**) och `invert_y=False` eftersom riktning inte är LIVE-verifierad; `with_center()`/`replace()`/`from_triples()` låter en framtida owner-godkänd T2/T3-kalibrering matas in utan att ändra protokollet. `06/38`-get är inte live-verifierat på RC-N3 i vårt spår och inga kalibrerings-setters finns.
+**PUBLIC_CLAIM-proveniens i runtime:** `HidMapper(..., allow_public_claim=False)` är default. Om en `public_38`/`public_58`-ram dyker upp utan opt-in blir resultatet neutralt med `AXES_TIMEOUT`/`AXES_UNVERIFIED` eller `BUTTONS_TIMEOUT`/`BUTTONS_UNVERIFIED` (inte VALID). Endast när en anropare uttryckligen sätter `allow_public_claim=True` (offline-demo/tester) mappas värdena – och då sätts fortfarande `AXES_UNVERIFIED`/`BUTTONS_UNVERIFIED` (bit6/7) så mottagaren kan välja neutral. På så sätt kan runtime skilja LIVE-verifierad mappning från PUBLIC_CLAIM.
+
+**Kalibrering/center:** `AxisCalibration(min, center, max, invert, deadzone)` kräver `0 <= min < center < max <= 65535` samt `0 <= deadzone < 1`, mappar linjärt med heltalsavrundning och stöder invertering och dödgzon. C-helpren `rcn3_hid_axis_from_raw_ext(..., deadzone)` (och `rcn3_hid_axis_from_raw()` = dödgzon 0) har samma avrundning och dödgzonströskel som Python; korsspråklig paritet testas över flera punkter inkl. dödgzon. `CalibrationSet.public_rcn3()` använder publika default `364/1024/1684` (**PUBLIC_CLAIM**) och `invert_y=False` eftersom riktning inte är LIVE-verifierad; `with_center()`/`replace()`/`from_triples()` låter en framtida owner-godkänd T2/T3-kalibrering matas in utan att ändra protokollet. `06/38`-get är inte live-verifierat på RC-N3 i vårt spår och inga kalibrerings-setters finns.
+
+**C/Python-kontrakt:** Både Python `HidReport` och C `rcn3_hid_unpack()` avvisar axlar utanför `-32767…+32767` (inkl. `-32768`), mode utanför `0…3`, fel report-ID och fel längd; flaggor är en uint8-bitmask. C-structen (`rcn3_hid_report_t`) har `_Static_assert` för storlek/offsets och packas/unpackas byte-för-byte (ingen struct-`memcmp`/padding-beroende).
 
 **Axelroller:** Publika 38 B-listan säger bara fem offsets, inte vilken fysisk spak/reglage varje offset är. Standardmappningen `axis_0…axis_4 → lx, ly, rx, ry, aux1` är därför **HYPOTHESIS** och ska bekräftas med T2 (en kontroll i taget) innan den används mot simulator. `aux2` är reserverad (0 tills vidare).
 
-**Exempel offline-demo** (se `simulate.py`): PUBLIC_CLAIM 38 B moved ger `lx=32767, ly=-32767, ry=-25419, aux1=25419`; LIVE 25 B/45 B ger neutral med `AXES_UNMAPPED`/`BUTTONS_UNMAPPED`; efter 250 ms watchdog blir allt neutralt.
+**Exempel offline-demo** (se `simulate.py`): med default-mapper ger LIVE 25/45 B neutral (`AXES_UNMAPPED`/`BUTTONS_UNMAPPED`) och PUBLIC_CLAIM 38 B avvisas till neutral (`AXES_UNVERIFIED`/`AXES_TIMEOUT`). Med explicit `allow_public_claim=True` ger PUBLIC_CLAIM 38 B moved `lx=32767, ly=-32767, ry=-25419, aux1=25419` + UNVERIFIED-flaggor; efter 250 ms watchdog blir allt neutralt.
 
 ---
 
@@ -156,7 +164,7 @@ python3 tools/controllers/rcn3_mobile/fixtures/build_fixtures.py
 | `06/24 01` förklarar avvikelsen 25/45/6 B vs 38/58/19 B | **HYPOTHESIS** (stark) | roadmap §4.2; kan även bero på target/routing/firmware |
 | Android USB-host kan läsa samma DUML-ström | **HYPOTHESIS** | kräver on-device-test; offline-prototypen förbereder parsning |
 | Samma Android-telefon kan vara OTG-host + BLE-HOGP-host samtidigt | **HYPOTHESIS** | OEM-/stackberoende; robustare med app-intern input eller separat HID-host |
-| 17-byte HID-layout, watchdog 250 ms, neutral vid omappat LIVE-format | **STATIC** | denna prototyp; verifierad av offline-tester |
+| 17-byte HID-layout, watchdog 250 ms, neutral vid omappat LIVE-format, monoton/ändlig tid, PUBLIC_CLAIM opt-in + UNVERIFIED-flaggor | **STATIC** | denna prototyp; verifierad av offline-tester |
 
 ---
 
@@ -173,19 +181,22 @@ python3 tools/controllers/rcn3_mobile/fixtures/build_fixtures.py
 | **Flygsäkerhet / HID-watchdog** | Felmappade eller fastnade spakar kan orsaka olycka; virtuella HID-enheter kan flaggas av anti-cheat | **Ingen flygning.** Aircraft av/bortkopplad, props av. Neutral vid timeout både i Python-mapper och C/ESP32; omappade format ger neutral; använd inte online/ranked. |
 | **Android-app/behörigheter** | USB-behörighet, OTG-ström, bakgrunds-/strömspar-policy kan döda länken; appen kan inte bli system-HID utan root/priviligier | **Owner-gate** för app/drivrutiner; verifiera descriptor/interface på enhet; watchdog + `force_neutral()` vid länktapp; använd BLE-HID/ESP32 eller app-intern input. |
 | **BLE-HID/ESP32-brygga** | BLE-latens/jitter, tappad anslutning, fel UUID/transportantaganden | **Owner-gate** för hårdvara/parkoppling; endast bench; ESP32 egen watchdog + neutral vid disconnect; inga UUID:n påstås vara standard. |
-| **PUBLIC_CLAIM-kalibrering/axlar** | Publika 38/58/19 B är inte verifierade på vår firmware; fel axelroll/riktning kan ge motsatt styrning | Håll LIVE-format omappade tills T2/T3; använd PUBLIC_CLAIM endast i offline-demo/tester; verifiera en kontroll i taget. |
+| **PUBLIC_CLAIM-kalibrering/axlar** | Publika 38/58/19 B är inte verifierade på vår firmware; fel axelroll/riktning kan ge motsatt styrning | Håll LIVE-format omappade tills T2/T3; runtime-mappern avvisar PUBLIC_CLAIM som default (`allow_public_claim=False`), och opt-in sätter alltid UNVERIFIED-flaggor; verifiera en kontroll i taget. |
+| **Klocka/watchdog (icke-monoton eller icke-ändlig tid)** | Bakåtsteg/`nan`/`inf` eller oändlig watchdog kan annars hålla gamla spakvärden giltiga | `HidMapper` kräver ändlig positiv watchdog, behandlar icke-ändlig/bakåtgående tid som stale och rensar tidsstämplar; använd monoton klocka (`monotonic`). |
 
 ---
 
 ## 8. Testtäckning
 
-`TEST_RESULTS.txt` innehåller senaste körningen. Testerna är helt offline och kräver varken hårdvara, pyusb, ADB eller BLE:
+`TEST_RESULTS.txt` innehåller senaste körningen (49 tester). Testerna är helt offline och kräver varken hårdvara, pyusb, ADB eller BLE:
 
-- CRC/encode-decode för alla 9 fixtures; LIVE-längder 25/45/6 B och publika 38/58/19 B.
-- Strömparser: en byte i taget, skräp/falsk sync-resynk, korrupt CRC + efterföljande giltig ram.
+- CRC/encode-decode för alla 9 fixtures; LIVE-payloadhex verifieras mot kända logg-värden; LIVE-längder 25/45/6 B och publika 38/58/19 B; gränslängder (24/26, 37/39, 44/46, 57/59, 5/7/18/20) bevaras som `unknown_*` med rå payload.
+- Strömparser: en byte i taget, skräp/falsk sync-resynk, korrupt CRC + efterföljande giltig ram, falsk `0x55` med giltig CRC8 och 1023-byte-längd blockerar inte efterföljande ram, `max_buffer < MAX_FRAME` avvisas, maxstor 1023-byte-ram i delchunks, `reset()` nollställer buffert och räknare.
+- RX-riktning: host-request `0x40`/`0x42`, fel sender/mottagare ignoreras; `06/1e`-status uppdaterar inte watchdog.
 - LIVE 25/45/6 B: inga gissade axlar/knappar/batteri; HYPOTHESIS-flaggor.
-- PUBLIC_CLAIM 38/58/19 B: offsets, mode, knappbitar, batteri; PUBLIC_CLAIM-flaggor.
+- PUBLIC_CLAIM 38/58/19 B: offsets, mode, knappbitar, batteri; okänd mode → `UNKNOWN` med knappar kvar; batteri utanför 0…100 → `None`/`UNMAPPED`; PUBLIC_CLAIM-flaggor.
 - Kalibrering: center/ändlägen/clamp, invertering, dödgzon, `with_center`, `from_triples`, validering.
-- HID-report: 17-byte layout, LE-bytes, pack/unpack, ogiltiga värden.
-- Mapper/simulator: PUBLIC_CLAIM-mappning, LIVE omappat → neutral och rensning av tidigare rörelse, watchdog-gräns (250 ms), separata axel-/knapp-watchdogs, återhämtning, `force_neutral`, delade chunks, statusframe.
-- C-header: konstanter matchar Python, kompileras med `-std=c11 -Wall -Wextra -Werror` och smoke-testar neutral, axelnormalisering (inkl. invertering/clamp), pack/unpack och avvisad kort rapport.
+- HID-report: 17-byte layout, LE-bytes, pack/unpack, ogiltiga värden inkl. `-32768` och mode 4, `neutral` kräver nollaxlar + inga knappar + okänd mode.
+- Mapper/simulator: default avvisar PUBLIC_CLAIM fail-safe; opt-in mappning sätter VALID + UNVERIFIED; LIVE omappat → neutral och rensning av tidigare rörelse; watchdog-gräns (250 ms); separata axel-/knapp-watchdogs; ändlig positiv watchdog-validering; `nan`/`inf`/bakåtsteg på tid → stale/neutral utan återupplivade värden; återhämtning kräver ny sample; `force_neutral` rensar status/flags; delade chunks.
+- C-header: `-std=c11 -Wall -Wextra -Werror -pedantic`; kompilerad probe jämför alla konstanter med Python; Python-genererade reports packas/unpackas byte-exakt i C; fel ID/längd/`-32768`/mode 4 avvisas; axelnormalisering med/utan invertering och dödgzon matchar Python över kända + deterministiskt slumpade punkter; struct-offsets/storlek statiskt verifierade; smoke utan struct-`memcmp`.
+- Säkerhetsgräns: AST-skanning av produktionsmoduler efter förbjudna transport-/TX-importer/anrop och att `0x24` bara förekommer i `OWNER_GATED_COMMANDS`; `encode` är inte importerad/exporterad i `rcn3_duml`.

@@ -3,9 +3,16 @@
 Offline/static prototype for Track 2: RC-N3 bottom-port CDC-ACM/DUML ->
 Android USB-OTG -> BLE-HID/ESP32 bridge.
 
-No hardware is touched. There is no serial/USB/BLE/hardware code and no DUML
-transmit path in this directory. In particular `06/24 01` is owner-gated and
-is never sent or implemented here.
+No hardware is touched. There is no serial/USB/BLE/hardware code, no
+transport/TX path and no frame encoder exported by the production modules
+(fixtures/tests import `encode` directly from `tools/duml` only to build
+synthetic wire frames). In particular `06/24 01` is owner-gated and is never
+sent or implemented here.
+
+PUBLIC_CLAIM layouts (public 38 B / 58 B) are opt-in in `HidMapper`:
+`allow_public_claim=False` is the default and fails safe to neutral; if
+enabled for offline demos/tests, reports still carry `AXES_UNVERIFIED` /
+`BUTTONS_UNVERIFIED` flags.
 
 - Design, protocol contract, Android limitations and owner gates:
   [`DESIGN_AND_RISK_REPORT.md`](DESIGN_AND_RISK_REPORT.md)
@@ -29,8 +36,9 @@ python3 tools/controllers/rcn3_mobile/simulate.py
 ```
 
 Shows LIVE 25 B / 45 B frames failing safe to neutral (`AXES_UNMAPPED` /
-`BUTTONS_UNMAPPED`), PUBLIC_CLAIM 38 B / 58 B frames mapping through the
-default calibration, and the 250 ms watchdog returning to neutral.
+`BUTTONS_UNMAPPED`), the default mapper rejecting PUBLIC_CLAIM 38 B frames
+to neutral, an explicit opt-in demo mapping 38 B / 58 B with UNVERIFIED flags,
+and the 250 ms watchdog returning to neutral.
 
 ## Regenerate fixtures
 
@@ -46,9 +54,9 @@ payloads are synthetic constructions of the public-claim layouts.
 
 | File | Role |
 |---|---|
-| `rcn3_duml.py` | Stream parser + RC-N3 `06/01`, `06/27`, `06/1e` decoders with LIVE/PUBLIC_CLAIM separation |
-| `hid_mapper.py` | Calibration, 17-byte HID report, watchdog mapper, offline simulator |
-| `rcn3_hid_protocol.h` | Portable C header matching the HID report contract |
+| `rcn3_duml.py` | RX-direction stream parser + RC-N3 `06/01`, `06/27`, `06/1e` decoders with LIVE/PUBLIC_CLAIM separation, scan-ahead resync and `max_buffer >= MAX_FRAME` |
+| `hid_mapper.py` | Calibration, 17-byte HID report, monotonic/finite watchdog mapper, opt-in PUBLIC_CLAIM guard, offline simulator |
+| `rcn3_hid_protocol.h` | Portable C header matching the HID report contract, deadzone helper and struct-layout static asserts |
 | `simulate.py` | Offline fixture -> report demo |
 | `fixtures/frames.json` | Nine deterministic fixtures (LIVE + PUBLIC_CLAIM) |
-| `tests/` | 31 offline unit tests + C header smoke test |
+| `tests/` | 49 offline unit tests + C smoke + cross-language C/Python parity probe |

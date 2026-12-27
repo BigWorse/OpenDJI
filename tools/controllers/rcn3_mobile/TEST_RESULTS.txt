@@ -1,38 +1,56 @@
 $ python3 -m unittest discover -s tools/controllers/rcn3_mobile/tests -v
-test_c_header_constants_match_python (test_hid_mapper.CHeaderTests.test_c_header_constants_match_python) ... ok
+test_c_compiled_constants_match_python (test_hid_mapper.CHeaderTests.test_c_compiled_constants_match_python) ... ok
 test_c_header_smoke_compile_and_run (test_hid_mapper.CHeaderTests.test_c_header_smoke_compile_and_run) ... ok
+test_c_python_axis_normalization_parity (test_hid_mapper.CHeaderTests.test_c_python_axis_normalization_parity) ... ok
+test_c_python_report_pack_unpack_parity_and_rejections (test_hid_mapper.CHeaderTests.test_c_python_report_pack_unpack_parity_and_rejections) ... ok
 test_default_public_calibration_endpoints_and_center (test_hid_mapper.CalibrationTests.test_default_public_calibration_endpoints_and_center) ... ok
 test_from_triples_pads_aux2_and_normalizes_five_axes (test_hid_mapper.CalibrationTests.test_from_triples_pads_aux2_and_normalizes_five_axes) ... ok
 test_invalid_calibration_rejected (test_hid_mapper.CalibrationTests.test_invalid_calibration_rejected) ... ok
 test_invert_and_deadzone_and_with_center (test_hid_mapper.CalibrationTests.test_invert_and_deadzone_and_with_center) ... ok
 test_invert_y_option (test_hid_mapper.CalibrationTests.test_invert_y_option) ... ok
-test_force_neutral (test_hid_mapper.MapperTests.test_force_neutral) ... ok
+test_apply_with_nonfinite_or_backwards_time_rejected (test_hid_mapper.MapperTests.test_apply_with_nonfinite_or_backwards_time_rejected) ... ok
+test_backwards_clock_fails_safe_and_requires_new_sample (test_hid_mapper.MapperTests.test_backwards_clock_fails_safe_and_requires_new_sample) ... ok
+test_default_rejects_public_claim_fail_safe (test_hid_mapper.MapperTests.test_default_rejects_public_claim_fail_safe) ... ok
+test_force_neutral_clears_status_and_all_flags (test_hid_mapper.MapperTests.test_force_neutral_clears_status_and_all_flags) ... ok
 test_independent_axes_and_buttons_watchdogs (test_hid_mapper.MapperTests.test_independent_axes_and_buttons_watchdogs) ... ok
 test_live_unmapped_frames_stay_neutral_and_clear_state (test_hid_mapper.MapperTests.test_live_unmapped_frames_stay_neutral_and_clear_state) ... ok
 test_never_valid_is_neutral_timeout (test_hid_mapper.MapperTests.test_never_valid_is_neutral_timeout) ... ok
-test_public_frames_map_axes_buttons_mode (test_hid_mapper.MapperTests.test_public_frames_map_axes_buttons_mode) ... ok
+test_nonfinite_time_fails_safe (test_hid_mapper.MapperTests.test_nonfinite_time_fails_safe) ... ok
+test_public_frames_map_axes_buttons_mode_with_unverified_flags (test_hid_mapper.MapperTests.test_public_frames_map_axes_buttons_mode_with_unverified_flags) ... ok
 test_simulator_chunked_stream_and_status (test_hid_mapper.MapperTests.test_simulator_chunked_stream_and_status) ... ok
+test_status_does_not_refresh_watchdog (test_hid_mapper.MapperTests.test_status_does_not_refresh_watchdog) ... ok
+test_unknown_mode_keeps_buttons_mapped_with_unverified_flag (test_hid_mapper.MapperTests.test_unknown_mode_keeps_buttons_mapped_with_unverified_flag) ... ok
+test_watchdog_config_requires_finite_positive (test_hid_mapper.MapperTests.test_watchdog_config_requires_finite_positive) ... ok
 test_watchdog_neutral_and_recovery (test_hid_mapper.MapperTests.test_watchdog_neutral_and_recovery) ... ok
+test_neutral_requires_zero_axes_zero_buttons_unknown_mode (test_hid_mapper.ReportTests.test_neutral_requires_zero_axes_zero_buttons_unknown_mode) ... ok
 test_report_layout_and_roundtrip (test_hid_mapper.ReportTests.test_report_layout_and_roundtrip) ... ok
 test_report_rejects_bad_values (test_hid_mapper.ReportTests.test_report_rejects_bad_values) ... ok
 test_all_fixtures_have_valid_crc_and_roundtrip (test_rcn3_duml.FixtureAndCodecTests.test_all_fixtures_have_valid_crc_and_roundtrip) ... ok
 test_live_payload_lengths_match_contract (test_rcn3_duml.FixtureAndCodecTests.test_live_payload_lengths_match_contract) ... ok
+test_live_payloads_match_log_transcription (test_rcn3_duml.FixtureAndCodecTests.test_live_payloads_match_log_transcription) ... ok
 test_live_25_byte_channels_are_not_axis_mapped (test_rcn3_duml.LivePayloadTests.test_live_25_byte_channels_are_not_axis_mapped) ... ok
 test_live_45_byte_buttons_are_raw_only (test_rcn3_duml.LivePayloadTests.test_live_45_byte_buttons_are_raw_only) ... ok
 test_live_6_byte_status_fields_are_hypothesis (test_rcn3_duml.LivePayloadTests.test_live_6_byte_status_fields_are_hypothesis) ... ok
-test_owner_gated_command_is_documented_not_implemented (test_rcn3_duml.PublicPayloadTests.test_owner_gated_command_is_documented_not_implemented) ... ok
 test_public_19_byte_status_battery (test_rcn3_duml.PublicPayloadTests.test_public_19_byte_status_battery) ... ok
+test_public_19_invalid_battery_is_none_and_unmapped (test_rcn3_duml.PublicPayloadTests.test_public_19_invalid_battery_is_none_and_unmapped) ... ok
 test_public_38_byte_center_and_moved (test_rcn3_duml.PublicPayloadTests.test_public_38_byte_center_and_moved) ... ok
 test_public_58_byte_mode_and_buttons (test_rcn3_duml.PublicPayloadTests.test_public_58_byte_mode_and_buttons) ... ok
-test_unknown_lengths_preserve_raw_without_mapping (test_rcn3_duml.PublicPayloadTests.test_unknown_lengths_preserve_raw_without_mapping) ... ok
+test_public_58_unknown_mode_stays_mapped_buttons (test_rcn3_duml.PublicPayloadTests.test_public_58_unknown_mode_stays_mapped_buttons) ... ok
+test_unknown_and_boundary_lengths_preserve_raw (test_rcn3_duml.PublicPayloadTests.test_unknown_and_boundary_lengths_preserve_raw) ... ok
+test_owner_gated_command_is_documented_not_implemented (test_rcn3_duml.SafetyBoundaryTests.test_owner_gated_command_is_documented_not_implemented) ... ok
+test_production_modules_have_no_transport_or_tx_path (test_rcn3_duml.SafetyBoundaryTests.test_production_modules_have_no_transport_or_tx_path) ... ok
 test_corrupted_crc_is_dropped_and_next_frame_survives (test_rcn3_duml.StreamParserTests.test_corrupted_crc_is_dropped_and_next_frame_survives) ... ok
-test_decoder_feeds_mixed_events (test_rcn3_duml.StreamParserTests.test_decoder_feeds_mixed_events) ... ok
+test_decoder_feeds_mixed_events_order_independent (test_rcn3_duml.StreamParserTests.test_decoder_feeds_mixed_events_order_independent) ... ok
+test_false_sync_with_valid_crc8_and_long_length_does_not_block (test_rcn3_duml.StreamParserTests.test_false_sync_with_valid_crc8_and_long_length_does_not_block) ... ok
 test_feed_one_byte_at_a_time (test_rcn3_duml.StreamParserTests.test_feed_one_byte_at_a_time) ... ok
 test_leading_garbage_and_false_sync_resync (test_rcn3_duml.StreamParserTests.test_leading_garbage_and_false_sync_resync) ... ok
+test_max_buffer_cannot_be_below_max_frame (test_rcn3_duml.StreamParserTests.test_max_buffer_cannot_be_below_max_frame) ... ok
 test_non_rc_frame_ignored (test_rcn3_duml.StreamParserTests.test_non_rc_frame_ignored) ... ok
+test_request_and_wrong_direction_frames_are_ignored (test_rcn3_duml.StreamParserTests.test_request_and_wrong_direction_frames_are_ignored) ... ok
+test_reset_clears_buffer_and_counters (test_rcn3_duml.StreamParserTests.test_reset_clears_buffer_and_counters) ... ok
 
 ----------------------------------------------------------------------
-Ran 31 tests in 0.043s
+Ran 49 tests in 0.179s
 
 OK
 
@@ -42,9 +60,20 @@ $ python3 tools/controllers/rcn3_mobile/simulate.py
 {"step": "live 06/01 25B (unmapped -> neutral)", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 26, "packed_hex": "010000000000000000000000000000031a"}
 {"step": "live 06/27 45B (unmapped -> neutral)", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 58, "packed_hex": "010000000000000000000000000000033a"}
 {"step": "live 06/1e 6B push (status only)", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 58, "packed_hex": "010000000000000000000000000000033a"}
-{"step": "public 06/01 38B moved", "report_id": 1, "axes": {"lx": 32767, "ly": -32767, "rx": 0, "ry": -25419, "aux1": 25419, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 41, "packed_hex": "01ff7f01800000b59c4b63000000000329"}
-{"step": "public 06/27 58B mode N + fn/photo", "report_id": 1, "axes": {"lx": 32767, "ly": -32767, "rx": 0, "ry": -25419, "aux1": 25419, "aux2": 0}, "buttons": 3, "mode": 1, "flags": 5, "packed_hex": "01ff7f01800000b59c4b63000003000105"}
-{"step": "watchdog timeout -> neutral", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 10, "packed_hex": "010000000000000000000000000000030a"}
+{"step": "public 06/01 38B default (public claim rejected -> neutral)", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 106, "packed_hex": "010000000000000000000000000000036a"}
+{"step": "public 06/01 38B moved (opt-in, unverified)", "report_id": 1, "axes": {"lx": 32767, "ly": -32767, "rx": 0, "ry": -25419, "aux1": 25419, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 73, "packed_hex": "01ff7f01800000b59c4b63000000000349"}
+{"step": "public 06/27 58B mode N + fn/photo (opt-in, unverified)", "report_id": 1, "axes": {"lx": 32767, "ly": -32767, "rx": 0, "ry": -25419, "aux1": 25419, "aux2": 0}, "buttons": 3, "mode": 1, "flags": 197, "packed_hex": "01ff7f01800000b59c4b630000030001c5"}
+{"step": "watchdog timeout -> neutral", "report_id": 1, "axes": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "aux1": 0, "aux2": 0}, "buttons": 0, "mode": 3, "flags": 202, "packed_hex": "01000000000000000000000000000003ca"}
 
-$ cc -std=c11 -Wall -Wextra -Werror tools/controllers/rcn3_mobile/tests/hid_header_smoke.c -o /tmp/opencode/rcn3_hid_smoke && /tmp/opencode/rcn3_hid_smoke
+$ cc -std=c11 -Wall -Wextra -Werror -pedantic tools/controllers/rcn3_mobile/tests/hid_header_smoke.c -o /tmp/opencode/rcn3_hid_smoke && /tmp/opencode/rcn3_hid_smoke
 C header smoke: OK
+
+$ cc -std=c11 -Wall -Wextra -Werror -pedantic tools/controllers/rcn3_mobile/tests/hid_header_probe.c -o /tmp/opencode/rcn3_hid_probe && /tmp/opencode/rcn3_hid_probe constants | head -8
+REPORT_ID=0x1
+REPORT_SIZE=17
+AXIS_COUNT=6
+WATCHDOG_MS=250
+AXIS_LX=0
+AXIS_LY=1
+AXIS_RX=2
+AXIS_RY=3
