@@ -1,6 +1,10 @@
 # LIVE RC-N3 bottom-port frames replayed from 2026-12-25 logs
 # (/home/lenny/.opendji-safe/rc-n3-live-20261225/logs/01-probe.txt and 02-sticks.txt)
-# Wire bytes reconstructed with tools/duml/duml/frame.py from logged fields/payloads.
+# RECONSTRUCTED wire bytes: re-encoded with tools/duml/duml/frame.py from
+# logged fields/payloads (logs contain no raw RX wire/CRC). This exercises
+# plumbing, not independent CRC verification of the original capture.
+# Live 45B payload variation: byte 11 0xc7/0xc8 and byte 19 0x17/0x18
+# vary independently (seen: c7/17, c8/18, c7/18).
 # 06/01 live 25B from 0x0e (01-probe line 31, seq 0x5009)
 552604d10e2a09508006010000000400000400000400000400000400000400000400000431ed
 # 06/27 live 45B from 0x06 (01-probe line 34, seq 0x500a, byte19=0x17)

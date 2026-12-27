@@ -1,4 +1,11 @@
-"""Offline replay of local log/fixture files (no serial/USB access)."""
+"""Offline replay of local log/fixture files (no serial/USB access).
+
+Note: log-style ``RX``/``PUSH`` lines contain payloads and metadata, not raw
+captured wire bytes/CRCs.  They are re-encoded with the shared DUML codec and
+then run through StreamDecoder; therefore replaying a log-style file verifies
+decoder plumbing, not the CRC of the original serial capture.  Raw ``WIRE``/
+hex fixtures do carry wire bytes.
+"""
 
 from __future__ import annotations
 

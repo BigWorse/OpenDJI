@@ -30,12 +30,28 @@ from .duml_bridge import (
     VERSION_V1,
     FrameError,
     NeedMoreData,
+    crc8,
     decode,
 )
 
 LIVE = "LIVE"
 PUBLIC_CLAIM = "PUBLIC_CLAIM_UNVERIFIED"
 HYPOTHESIS = "HYPOTHESIS"
+
+# Observed on our RC-N3 firmware (2026-12-25 logs): live replies use 0x80,
+# live pushes use 0x20, requests use 0x40.  The goggles codec constants
+# (CMD_TYPE_REPLY=0xC0 etc.) are kept as additional recognised values, but
+# unknown types are flagged rather than silently called push/async.
+RC_N3_CMD_TYPE_REPLY = 0x80
+RC_N3_CMD_TYPE_PUSH = 0x20
+KNOWN_CMD_TYPES = frozenset({
+    CMD_TYPE_ACK,
+    CMD_TYPE_NOACK,
+    CMD_TYPE_REPLY,
+    CMD_TYPE_REPLY_NOACK,
+    RC_N3_CMD_TYPE_REPLY,
+    RC_N3_CMD_TYPE_PUSH,
+})
 
 # Publicly claimed RC-N3 geometry (NOT reproduced on our firmware yet).
 PUBLIC_38B_AXIS_OFFSETS = (13, 16, 19, 22, 25)
@@ -96,11 +112,14 @@ class DecodedMessage:
 
     @property
     def classification(self) -> str:
-        if self.cmd_type in (CMD_TYPE_REPLY, CMD_TYPE_REPLY_NOACK):
+        if self.cmd_type in (RC_N3_CMD_TYPE_REPLY, CMD_TYPE_REPLY,
+                             CMD_TYPE_REPLY_NOACK):
             return "reply"
-        if self.cmd_type == CMD_TYPE_ACK or self.cmd_type == CMD_TYPE_NOACK:
+        if self.cmd_type == RC_N3_CMD_TYPE_PUSH:
+            return "push"
+        if self.cmd_type in (CMD_TYPE_ACK, CMD_TYPE_NOACK):
             return "request"
-        return "push_or_async"
+        return "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -119,7 +138,7 @@ class DecodedMessage:
             "raw_frame_hex": self.raw_frame.hex(),
             "kind": self.kind,
             "variant": self.variant,
-            "fields": [asdict(f) | {"raw_hex": f.raw.hex()} for f in self.fields],
+            "fields": [f.to_dict() for f in self.fields],
             "candidates": [f.to_dict() for f in self.candidates],
             "hypotheses": self.hypotheses,
             "flags": self.flags,
@@ -186,6 +205,8 @@ def decode_rc_channels(message: DecodedMessage) -> None:
             "not_public_38B_layout",
             "no_axis_mapping_until_motion_correlation",
         ])
+        if message.source != 0x0E:
+            message.flags.append("source_not_0x0e_for_sparrow2_variant")
         message.notes.append(
             "LIVE observation on 2026-12-25: 25 B from 0x0e (also when 0x06 "
             "was addressed). Payload starts 00 then eight identical 00 00 04 "
@@ -236,6 +257,19 @@ def decode_rc_detection(message: DecodedMessage) -> None:
             "unverified_layout",
             "no_mode_button_mapping_until_motion_correlation",
         ])
+        if len(payload) > 11:
+            message.candidates.append(_candidate(
+                name="observed_varying_byte_11",
+                payload=payload,
+                offset=11,
+                width=1,
+                value=payload[11],
+                confidence=LIVE,
+                note=(
+                    "LIVE: byte 11 varied 0xc7/0xc8 independently of byte 19 "
+                    "between log samples; meaning unknown, observation only"
+                ),
+            ))
         if len(payload) > 19:
             message.candidates.append(_candidate(
                 name="observed_varying_byte_19",
@@ -245,13 +279,15 @@ def decode_rc_detection(message: DecodedMessage) -> None:
                 value=payload[19],
                 confidence=LIVE,
                 note=(
-                    "LIVE: byte 19 varied 0x17/0x18 between log samples; "
-                    "meaning unknown, preserved as observation only"
+                    "LIVE: byte 19 varied 0x17/0x18 independently of byte 11 "
+                    "between log samples; meaning unknown, observation only"
                 ),
             ))
         message.notes.append(
             "LIVE observation on 2026-12-25: 45 B from 0x06 or 0x0e. "
-            "Public 58 B mode/button offsets must NOT be applied here."
+            "Payload bytes 11 (0xc7/0xc8) and 19 (0x17/0x18) varied "
+            "independently in the logs (c7/17, c8/18, c7/18). Public 58 B "
+            "mode/button offsets must NOT be applied here."
         )
     elif n == 58:
         message.variant = "public_58B_claim"
@@ -379,6 +415,8 @@ def decode_message(frame: Any, raw_frame: bytes = b"") -> DecodedMessage:
         kind="other",
         variant="unclassified",
     )
+    if frame.cmd_type not in KNOWN_CMD_TYPES:
+        message.flags.append("unknown_cmd_type")
     route = (frame.cmd_set, frame.cmd_id)
     if frame.cmd_type in (CMD_TYPE_ACK, CMD_TYPE_NOACK):
         message.kind = "request"
@@ -438,19 +476,25 @@ class StreamDecoder:
                 self.stats.resync_events += 1
                 del self._buf[:1]
                 continue
+            # Validate CRC8 as soon as the 4-byte header exists, BEFORE
+            # waiting for the whole claimed total length.  Otherwise a false
+            # 0x55 with plausible length/version can stall resync and swallow
+            # a following valid frame.
+            if crc8(self._buf[:3]) != self._buf[3]:
+                self.stats.framing_errors += 1
+                self.stats.garbage_bytes += 1
+                self.stats.resync_events += 1
+                del self._buf[:1]
+                continue
             if len(self._buf) < total:
                 break
             candidate = bytes(self._buf[:total])
             try:
                 frame, used = decode(candidate)
             except FrameError:
-                # Could be CRC8 or CRC16 failure; distinguish for diagnostics.
-                from .duml_bridge import crc8, crc16  # local, no side effects
-
-                if len(candidate) >= 4 and crc8(candidate[:3]) != candidate[3]:
-                    self.stats.framing_errors += 1
-                else:
-                    self.stats.crc_errors += 1
+                # Header CRC8 already validated above, so a complete frame
+                # that still fails the codec is a CRC16/body failure.
+                self.stats.crc_errors += 1
                 self.stats.garbage_bytes += 1
                 self.stats.resync_events += 1
                 del self._buf[:1]
@@ -470,14 +514,9 @@ class StreamDecoder:
         return rest
 
     def reset(self) -> None:
+        """Clear buffered bytes and counters, ready for a new stream."""
         self._buf.clear()
-        self.stats = StreamStats(
-            frames=self.stats.frames,
-            garbage_bytes=self.stats.garbage_bytes,
-            resync_events=self.stats.resync_events,
-            framing_errors=self.stats.framing_errors,
-            crc_errors=self.stats.crc_errors,
-        )
+        self.stats = StreamStats()
 
 
 def decode_bytes(data: bytes) -> tuple[list[DecodedMessage], StreamStats, bytes]:

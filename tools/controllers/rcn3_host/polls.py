@@ -18,6 +18,8 @@ from .duml_bridge import CMD_TYPE_ACK, Frame, encode
 SOURCE_PC = 0x2A
 TARGET_RC = 0x06
 TARGET_SPARROW2 = 0x0E
+ALLOWED_POLL_TARGETS = frozenset({TARGET_RC, TARGET_SPARROW2})
+ALLOWED_SENDERS = frozenset({SOURCE_PC, 0x0A})
 
 # route -> (name, evidence)
 READ_ONLY_POLLS: dict[tuple[int, int], tuple[str, str]] = {
@@ -100,6 +102,15 @@ def build_poll(
         raise ValueError("read-only poll frames must have an empty payload")
     if cmd_type != CMD_TYPE_ACK:
         raise ValueError("read-only poll frames use cmd_type 0x40 (ACK)")
+    if (target & 0xFF) not in ALLOWED_POLL_TARGETS:
+        raise PermissionError(
+            f"target {target:#04x} not allowlisted for RC-N3 read-only polls "
+            "(allowed: 0x06, 0x0e)"
+        )
+    if (sender & 0xFF) not in ALLOWED_SENDERS:
+        raise PermissionError(
+            f"sender {sender:#04x} not allowlisted (allowed: 0x2a, 0x0a)"
+        )
     name, evidence = READ_ONLY_POLLS[route]
     frame = Frame(
         sender=sender & 0xFF,
@@ -178,6 +189,10 @@ def build_simulator_mode_frame(
         )
     if target != TARGET_RC:
         raise PermissionError("06/24 may only target 0x06 per roadmap T4")
+    if (sender & 0xFF) not in ALLOWED_SENDERS:
+        raise PermissionError(
+            f"sender {sender:#04x} not allowlisted (allowed: 0x2a, 0x0a)"
+        )
     payload = b"\x01" if enable else b"\x00"
     frame = Frame(
         sender=sender & 0xFF,

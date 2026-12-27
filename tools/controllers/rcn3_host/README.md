@@ -15,14 +15,14 @@ mappings that have not been verified by moving sticks/buttons.
 | Path | Purpose |
 |---|---|
 | `duml_bridge.py` | Reuses the repo codec `tools/duml/duml/frame.py` (no second CRC implementation). |
-| `decoder.py` | Incremental DUML v1 stream decoder with CRC/resync; preserves raw wire bytes, source/target, seq/type/route and raw payload; classifies `06/01`, `06/27`, `06/1e` live/public variants. |
-| `polls.py` | Offline builder for exact read-only poll frames (`06/01`, `06/27`, plus observed `06/1e` and optional T3 `06/38`). Refuses writes; `06/24` only with explicit `owner_gate=True` and target `0x06`. |
-| `hid.py` | Pure-Python `VirtualJoystick` / `HIDReport` model (6 axes, 16 buttons, mode, flags, 16-byte portable report) with neutral-on-timeout watchdog. |
-| `uinput_backend.py` | Optional Linux uinput writer, **dry-run by default**; never imported/opened by tests or CLI. |
-| `replay.py` | Offline parser/replayer for raw wire-hex fixtures, `WIRE` lines and log-format `RX`/`PUSH`/`TX` lines. |
-| `cli.py`, `__main__.py` | CLI: `--replay <log/fixture>`, `--dry-run`, `--emit-polls`, `--json`, `--timeout`, optional unverified-public-mapping opt-in. |
-| `fixtures/` | Wire fixtures reconstructed from our 2026-12-25 logs, synthetic public-layout fixtures, log-style excerpt, resync fixture. |
-| `tests/` | Stdlib `unittest` suite (42 tests). |
+| `decoder.py` | Incremental DUML v1 stream decoder with early header CRC8 validation and resync; preserves raw wire bytes, source/target, seq/type/route and raw payload; classifies live `t=0x80` as reply, `t=0x20` as push, `t=0x40/0x42` as request, unknown types flagged; classifies `06/01`, `06/27`, `06/1e` live/public variants. |
+| `polls.py` | Offline builder for exact read-only poll frames (`06/01`, `06/27`, plus observed `06/1e` and optional T3 `06/38`). Refuses writes; allowlists targets `0x06/0x0e` and senders `0x2a/0x0a`; `06/24` only with explicit `owner_gate=True` and target `0x06`. |
+| `hid.py` | Pure-Python `VirtualJoystick` / `HIDReport` model (6 axes, 16 buttons, mode, flags, 16-byte portable report) with neutral-on-timeout watchdog; opt-in public 38 B axes (validated range) and 58 B mode/buttons mapping. |
+| `uinput_backend.py` | Optional Linux uinput writer, **dry-run by default**; modern consistent `UI_DEV_SETUP` + `UI_ABS_SETUP` setup, injectable syscalls for fake-based tests, watchdog contract documented; never opened by CLI/tests. |
+| `replay.py` | Offline parser/replayer for raw wire-hex fixtures, `WIRE` lines and log-format `RX`/`PUSH`/`TX` lines (log lines are re-encoded, not raw CRC captures). |
+| `cli.py`, `__main__.py` | CLI: `--replay <log/fixture>`, `--dry-run` (informational marker; always offline), `--emit-polls`, `--json`, `--timeout`, optional unverified-public-mapping opt-in. Shows per-message joystick steps, active-before-timeout state and explicit timeout-neutral state. |
+| `fixtures/` | **Reconstructed** wire fixtures from our 2026-12-25 logs, **synthetic** public-layout fixtures, log-style excerpt, resync fixture. |
+| `tests/` | Stdlib `unittest` suite (60 tests). |
 | `test-output.txt` | Saved test run output. |
 
 ## Usage (offline only)
@@ -39,7 +39,8 @@ PYTHONPATH=tools/controllers python3 -m rcn3_host \
 ```
 
 The CLI has no serial-port option and always prints the owner-gate warning to
-stderr. No serial/USB module (`pyserial`, `pyusb`) is imported.
+stderr. No serial/USB module (`pyserial`, `pyusb`) is imported. `--dry-run` is
+an informational marker: this build never opens a backend regardless of it.
 
 ## Evidence labels
 
@@ -48,11 +49,16 @@ stderr. No serial/USB module (`pyserial`, `pyusb`) is imported.
 - `06/01` sent to `0x06`/`0x0e` was answered by `0x0e` with **25 B**
   `00000004000004000004000004000004000004000004000004`.
 - `06/27` sent to `0x06`/`0x0e` was answered by `0x06` or `0x0e` with **45 B**
-  `002000000038084708e707c80747070000100018...` (byte 19 observed as
-  `0x17`/`0x18`).
+  `002000000038084708e707c70747070000100017...`. Payload **byte 11 varied
+  `0xc7`/`0xc8`** and **byte 19 varied `0x17`/`0x18` independently** across
+  log samples (`c7/17`, `c8/18`, `c7/18`); both are exposed as LIVE
+  observation-only candidates, not semantic fields.
 - `06/1e` arrives as a ~1 Hz push from `0x06` to `0x0a`, type `0x20`,
   seq `0x0001`, **6 B** `280a00006401`; a `06/1e` query produced the same push,
   not a 19 B status reply.
+- Live replies use **`t=0x80`** (classified `reply`), live pushes use
+  **`t=0x20`** (classified `push`), requests use `t=0x40/0x42`
+  (`request`); unknown `cmd_type` values are flagged `unknown_cmd_type`.
 - `0x06` and `0x0e` are not interchangeable in this firmware (routing is
   preserved by the decoder).
 - No `06/24`, calibration setter, loader/OTA, top-port iAP or unknown command
@@ -62,6 +68,10 @@ stderr. No serial/USB module (`pyserial`, `pyusb`) is imported.
 
 - DUML v1 framing and CRC are reused from `tools/duml/duml/frame.py`:
   `55 | len+ver(2) | crc8 | src | dst | seq(2 LE) | type | set | id | payload | crc16 LE`.
+  Our `StreamDecoder` validates header CRC8 as soon as 4 header bytes exist,
+  **before** waiting for the claimed total length, so a false `0x55` with a
+  plausible length/version cannot stall resync and swallow a following valid
+  frame. (The shared `frame.py` `decode_stream` was left unchanged.)
 - T2 poll vectors (exact bytes, CRC verified by tests):
   - `06/01` seq `0x5300`: `550d04332a06005340060138e5`
   - `06/27` seq `0x5301`: `550d04332a06015340062748aa`
@@ -78,6 +88,16 @@ stderr. No serial/USB module (`pyserial`, `pyusb`) is imported.
   yet; `fields` is empty and all bytes stay raw + flagged. Unverified public
   candidates never move the joystick unless the caller explicitly passes
   `--allow-unverified-public-mapping` (and live formats still stay unmapped).
+  With opt-in: 38 B axes require all five values inside ~364..1684 (all-zero
+  or out-of-range rejects the update instead of clamping to full deflection);
+  58 B mode (`0x00/0x10/0x20` -> 0/1/2) and public button bits are mapped
+  while preserving axes.
+- Fixtures under `fixtures/live_wire_20261225.txt` are **reconstructed** by
+  re-encoding logged fields/payloads with the shared codec (the logs contain
+  no raw RX wire/CRC); `fixtures/public_claim_layout_wire.txt` is
+  **synthetic**. They test decoder plumbing, not independent hardware CRC or
+  offset proof. Log-style replay re-encodes RX fields and does not verify the
+  original capture CRC.
 
 ### HYPOTHESIS (explicitly unproven)
 
@@ -155,18 +175,27 @@ If and only if T2/T3 do not yield usable axes, and the owner approves:
 ## Known uncertainties / limitations
 
 - Live 25 B `06/01`, 45 B `06/27`, 6 B `06/1e` field semantics are **not**
-  known; the decoder preserves raw bytes/source/target and flags them.
+  known (only observation-only varying bytes 11/19 in 45 B); the decoder
+  preserves raw bytes/source/target and flags them.
 - Public 38 B/58 B/19 B layouts are from public projects/claims and have not
   been reproduced on our firmware; candidate offsets are not locked in as
-  truth.
+  truth, and fixtures built from the same table cannot independently validate
+  them.
 - Whether `06/24 01` changes our reply formats/lengths is untested
   (HYPOTHESIS); exact effect on radio/pairing state is unknown → owner gate.
-- The Linux uinput backend's non-dry-run path is untested against the kernel
-  and is intentionally unused by tests/CLI; dry-run is the default.
+- The Linux uinput backend's non-dry-run path uses modern `UI_DEV_SETUP` +
+  `UI_ABS_SETUP` (`0x401C5504`) and is tested only with fake/injected
+  syscalls; it has not been exercised against a real kernel device and is
+  never used by CLI/tests. It has no timer: a real caller must call
+  `joystick.tick()` / `emit()` (or `emit_tick()`) periodically even when no
+  DUML frames arrive, to enforce neutral-on-timeout.
 - Virtual joystick report format is this package's portable 16-byte model,
   not a finalized OS HID descriptor; actual uinput/ViGEm/BLE-HID mapping is a
   later step after T2/T4 yields verified fields.
-- Never use virtual HID against online/anti-cheat games; no flight tests.
+- Risk reminder: T4 `06/24` may affect radio/pairing state; virtual HID/spoof
+  can violate warranty/ToS and be flagged by anti-cheat. Never use virtual
+  HID against online/anti-cheat games; no flight tests, aircraft off, props
+  off.
 
 ## Tests
 
@@ -174,8 +203,13 @@ If and only if T2/T3 do not yield usable axes, and the owner approves:
 python3 -m unittest discover -s tools/controllers/rcn3_host/tests -v
 ```
 
-Result: **42 tests OK** (saved in `test-output.txt`), covering CRC/poll
-vectors, stream resync (garbage + corrupted CRC + byte-by-byte split),
-live 25/45/6 B, public 38/58/19 B, replay fixtures/log parser, timeout/watchdog
-neutral behavior, owner-gate refusals, and that the dry-run uinput backend
-never calls `os.open` and no serial/USB modules are imported.
+Result: **60 tests OK** (saved in `test-output.txt`), covering CRC/poll
+vectors including the external toolya vector, live reply/push/unknown
+classification, early-CRC8 resync (false sync with plausible header both
+whole-buffer and byte-by-byte, CRC8/CRC16 errors, bad version/short length,
+truncated completion/reset), live 25/45/6 B including both byte-11 and
+byte-19 variations, public 38/58/19 B and opt-in validation/58 B mapping,
+CLI opt-in active/timeout reporting, watchdog neutral behavior, owner-gate
+refusals, fake-syscall uinput setup (`UI_ABS_SETUP=0x401C5504`), dry-run
+`os.open` prohibition, and source-tree import scan for serial/USB/socket/
+subprocess.

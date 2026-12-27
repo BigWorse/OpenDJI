@@ -113,10 +113,57 @@ class CliTests(unittest.TestCase):
         self.assertIn("OWNER-GATE", err)
         data = json.loads(out)
         self.assertTrue(data["offline_only"])
+        self.assertFalse(data["backend_opened"])
         self.assertTrue(data["dry_run"])
         self.assertEqual(len(data["replay"]["messages"]), 6)
+        self.assertEqual(len(data["joystick_steps"]), 6)
         self.assertTrue(data["joystick_final"]["neutral"])
         self.assertTrue(data["joystick_final"]["timed_out"])
+
+    def test_cli_public_opt_in_exposes_active_state_and_timeout(self):
+        code, out, err = self._run([
+            "--replay", str(FIXTURES / "public_claim_layout_wire.txt"),
+            "--dry-run", "--json", "--allow-unverified-public-mapping",
+        ])
+        self.assertEqual(code, 0)
+        self.assertIn("OWNER-GATE", err)
+        data = json.loads(out)
+        self.assertEqual(len(data["joystick_steps"]), 3)
+        self.assertTrue(data["joystick_steps"][0]["applied_to_joystick"])
+        self.assertTrue(data["joystick_steps"][1]["applied_to_joystick"])
+        self.assertFalse(data["joystick_steps"][2]["applied_to_joystick"])
+        active = data["joystick_active"]
+        self.assertFalse(active["neutral"])
+        self.assertEqual(active["axes"]["left_y"], 32767)
+        self.assertEqual(active["axes"]["right_x"], -32767)
+        self.assertEqual(active["mode"], 1)
+        self.assertEqual(active["buttons"], 2)
+        # Explicit timeout demonstration remains neutral.
+        self.assertTrue(data["joystick_final"]["neutral"])
+        self.assertTrue(data["joystick_final"]["timed_out"])
+
+    def test_cli_public_without_opt_in_stays_neutral(self):
+        code, out, err = self._run([
+            "--replay", str(FIXTURES / "public_claim_layout_wire.txt"),
+            "--dry-run", "--json",
+        ])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(all(not s["applied_to_joystick"]
+                            for s in data["joystick_steps"]))
+        self.assertTrue(data["joystick_active"]["neutral"])
+        self.assertEqual(data["joystick_active"]["axes_raw"], [0] * 6)
+        self.assertTrue(data["joystick_final"]["neutral"])
+
+    def test_cli_public_opt_in_text_output(self):
+        code, out, err = self._run([
+            "--replay", str(FIXTURES / "public_claim_layout_wire.txt"),
+            "--dry-run", "--allow-unverified-public-mapping",
+        ])
+        self.assertEqual(code, 0)
+        self.assertIn("applied=True", out)
+        self.assertIn("virtual joystick active-before-timeout: neutral=False", out)
+        self.assertIn("final_neutral=True", out)
 
     def test_cli_emit_polls_exact_t2(self):
         code, out, err = self._run(["--emit-polls", "--dry-run"])

@@ -1,4 +1,6 @@
-# SYNTHETIC public-claim layout fixtures (NOT captured from our device).
+# SYNTHETIC public-claim layout fixtures (NOT captured from our device;
+# built from the same public offset table as the decoder, so these do not
+# independently prove the offsets/CRC on hardware).
 # Used only to exercise decoder candidate handling / opt-in mapping.
 # 06/01 38B public claim: 5x u16 LE at offsets 13/16/19/22/25, idle 1024
 553304c2062a0060800601000000000000000000000000000004009406006c0100000400b0040000000000000000000000a353

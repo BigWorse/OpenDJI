@@ -23,7 +23,8 @@ from .replay import replay_file
 
 OWNER_GATE_WARNING = (
     "WARNING: OFFLINE/STATIC MODE ONLY. This tool never opens a serial port, "
-    "USB device or /dev/uinput. Live T2/T4 against RC-N3 require explicit "
+    "USB device or /dev/uinput (regardless of --dry-run; the flag is an "
+    "informational marker). Live T2/T4 against RC-N3 require explicit "
     "OWNER-GATE: aircraft off/disconnected; T4 06/24 01/00 is a WRITE that "
     "needs owner approval, baseline capture and guaranteed 00 restore. "
     "Never send 06/24 to 0x0e."
@@ -47,8 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help=(
-            "Explicit dry-run marker (always on in this offline build; no "
-            "backend is ever opened)."
+            "Informational dry-run marker. This offline build never opens a "
+            "backend/serial port whether or not this flag is passed."
         ),
     )
     parser.add_argument(
@@ -99,8 +100,8 @@ def run(argv: list[str] | None = None) -> int:
                 print(f"{p.route[0]:02x}/{p.route[1]:02x} seq={p.seq:#06x} {p.name}: {p.hex}")
 
     replay_result = None
-    joystick_reports = []
     joystick = VirtualJoystick(timeout=args.timeout)
+    steps: list[dict] = []
     if args.replay:
         replay_result = replay_file(args.replay)
         t = 0.0
@@ -111,11 +112,20 @@ def run(argv: list[str] | None = None) -> int:
                 allow_unverified_public_mapping=args.allow_unverified_public_mapping,
                 timestamp=t,
             )
+            step_report = joystick.tick(t)
+            steps.append({
+                "index": idx,
+                "route": f"{message.cmd_set:02x}/{message.cmd_id:02x}",
+                "variant": message.variant,
+                "applied_to_joystick": applied,
+                "report": step_report,
+            })
             t += 0.1
-            joystick_reports.append((message, applied, joystick.tick(t)))
-        # Demonstrate neutral-on-timeout: advance past watchdog timeout.
-        final_time = (t if replay_result.messages else 0.0) + args.timeout + 0.001
-        final_report = joystick.tick(final_time)
+        # Report state at the time of the last message (before watchdog
+        # timeout), then separately demonstrate neutral-on-timeout.
+        last_time = max(0.0, t - 0.1)
+        active_report = joystick.tick(last_time)
+        final_report = joystick.tick(last_time + args.timeout + 0.001)
         if not args.json:
             print(
                 f"# replayed {len(replay_result.events)} events, "
@@ -126,7 +136,7 @@ def run(argv: list[str] | None = None) -> int:
                 f"trailing={len(replay_result.trailing)}B, "
                 f"ignored_lines={replay_result.ignored_lines}"
             )
-            for message in replay_result.messages:
+            for idx, message in enumerate(replay_result.messages):
                 print(message.summary())
                 print(f"  raw={message.payload.hex()}")
                 for cand in message.candidates:
@@ -136,6 +146,21 @@ def run(argv: list[str] | None = None) -> int:
                     )
                 for note in message.notes:
                     print(f"  note: {note}")
+                step = steps[idx]
+                if step["applied_to_joystick"] or step["report"].neutral is False:
+                    rep = step["report"]
+                    print(
+                        f"  joystick: applied={step['applied_to_joystick']} "
+                        f"axes={list(rep.axes)} buttons={rep.buttons} "
+                        f"mode={rep.mode} neutral={rep.neutral}"
+                    )
+            print(
+                f"# virtual joystick active-before-timeout: "
+                f"neutral={active_report.neutral} "
+                f"axes={list(active_report.axes)} "
+                f"buttons={active_report.buttons} mode={active_report.mode} "
+                f"hex={active_report.to_bytes().hex()}"
+            )
             print(
                 f"# virtual joystick: report_size={HID_REPORT_SIZE}B "
                 f"final_neutral={final_report.neutral} "
@@ -143,6 +168,7 @@ def run(argv: list[str] | None = None) -> int:
                 f"final_hex={final_report.to_bytes().hex()}"
             )
     else:
+        active_report = joystick.tick(0.0)
         final_report = joystick.tick(args.timeout + 0.001)
         if not args.json:
             print(
@@ -153,6 +179,7 @@ def run(argv: list[str] | None = None) -> int:
     if args.json:
         payload = {
             "offline_only": True,
+            "backend_opened": False,
             "warning": OWNER_GATE_WARNING,
             "dry_run": bool(args.dry_run),
             "polls": [
@@ -165,6 +192,17 @@ def run(argv: list[str] | None = None) -> int:
                 for p in polls
             ],
             "replay": replay_result.to_dict() if replay_result else None,
+            "joystick_steps": [
+                {
+                    "index": s["index"],
+                    "route": s["route"],
+                    "variant": s["variant"],
+                    "applied_to_joystick": s["applied_to_joystick"],
+                    "report": s["report"].to_dict(),
+                }
+                for s in steps
+            ],
+            "joystick_active": active_report.to_dict(),
             "joystick_final": final_report.to_dict(),
         }
         print(json.dumps(payload, indent=2))

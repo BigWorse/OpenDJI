@@ -128,6 +128,11 @@ class VirtualJoystick:
     def has_input(self) -> bool:
         return self._last_update is not None
 
+    @property
+    def axes(self) -> dict[str, float]:
+        """Current normalized axis values (copy)."""
+        return dict(self._axes)
+
     def update(
         self,
         axes: Mapping[str, float] | None = None,
@@ -207,23 +212,66 @@ def apply_message_to_joystick(
     Default is False for every message: our LIVE 25 B/45 B/6 B formats have no
     evidence-backed axis/button mapping yet, so they must leave the joystick
     neutral rather than invent movement.  Only when the caller explicitly opts
-    in with ``allow_unverified_public_mapping=True`` are PUBLIC_CLAIM 38 B
-    axes (and 58 B mode) forwarded, clearly as unverified simulation input.
+    in with ``allow_unverified_public_mapping=True`` are PUBLIC_CLAIM
+    candidates forwarded as clearly unverified simulation input:
+
+    * 38 B ``06/01``: all five axes must be present and within the public
+      claim range ~364..1684; an all-zero/out-of-range payload is rejected
+      (returns False, joystick untouched) instead of clamping to full
+      deflection.
+    * 58 B ``06/27``: public mode byte (0x00 S / 0x10 N / 0x20 C -> 0/1/2)
+      and public button bits (0x02 Fn, 0x04 photo/video, 0x60 shutter,
+      0x80 pause) are mapped, preserving the current axes. Unknown mode byte
+      rejects the update.
     """
     if not allow_unverified_public_mapping:
         return False
-    if message.kind != "rc_channels" or message.variant != "public_38B_claim":
-        return False
 
     by_name = {c.name: c for c in message.candidates}
-    axes: dict[str, float] = {}
-    for idx in range(5):
-        cand = by_name.get(f"axis{idx}")
-        if cand is None or not isinstance(cand.value, int):
-            continue
-        # Public claim: idle 1024, range ~364..1684 (half-span 660).
-        axes[AXIS_NAMES[idx]] = max(-1.0, min(1.0, (cand.value - 1024) / 660.0))
-    if not axes:
-        return False
-    joystick.update(axes, timestamp=timestamp)
-    return True
+
+    if message.kind == "rc_channels" and message.variant == "public_38B_claim":
+        axes: dict[str, float] = {}
+        for idx in range(5):
+            cand = by_name.get(f"axis{idx}")
+            if cand is None or not isinstance(cand.value, int):
+                return False
+            # Public claim: idle 1024, range ~364..1684 (half-span 660).
+            lo, hi = 364, 1684
+            if not (lo <= cand.value <= hi):
+                return False
+            axes[AXIS_NAMES[idx]] = max(
+                -1.0, min(1.0, (cand.value - 1024) / 660.0)
+            )
+        if len(axes) != 5:
+            return False
+        joystick.update(axes, timestamp=timestamp)
+        return True
+
+    if message.kind == "rc_detection" and message.variant == "public_58B_claim":
+        mode_cand = by_name.get("mode_byte")
+        buttons_cand = by_name.get("buttons_byte")
+        if mode_cand is None and buttons_cand is None:
+            return False
+        mode = 0
+        if mode_cand is not None:
+            mode_map = {0x00: 0, 0x10: 1, 0x20: 2}
+            if mode_cand.value not in mode_map:
+                return False
+            mode = mode_map[mode_cand.value]
+        buttons: list[str] = []
+        if buttons_cand is not None and isinstance(buttons_cand.value, int):
+            value = buttons_cand.value
+            if value & 0x02:
+                buttons.append("fn")
+            if value & 0x04:
+                buttons.append("photo")
+            if value & 0x60:
+                buttons.append("shutter")
+            if value & 0x80:
+                buttons.append("pause")
+        joystick.update(
+            joystick.axes, buttons, mode=mode, timestamp=timestamp
+        )
+        return True
+
+    return False

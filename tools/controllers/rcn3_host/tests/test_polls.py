@@ -82,6 +82,19 @@ class PollVectorTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 build_poll(*route, seq=1)
 
+    def test_target_and_sender_allowlist(self):
+        with self.assertRaises(PermissionError):
+            build_poll(0x06, 0x01, 1, target=0x00)
+        with self.assertRaises(PermissionError):
+            build_poll(0x06, 0x01, 1, target=0x2A)
+        with self.assertRaises(PermissionError):
+            build_poll(0x06, 0x01, 1, sender=0x99)
+        # Documented observed sender 0x0a stays allowed.
+        p = build_poll(0x06, 0x27, 0x5205, target=0x0E, sender=0x0A)
+        self.assertEqual(
+            p.hex, "550d04330a0e055240062738d9"
+        )
+
 
 class OwnerGatedWriteTests(unittest.TestCase):
     def test_0624_refused_without_owner_gate(self):
