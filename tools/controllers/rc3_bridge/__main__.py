@@ -10,15 +10,21 @@ from .compat_matrix import as_jsonable, render_markdown
 from .hid_map import HidMapper
 from .rc3_protocol import (
     FrameError,
+    classify_stick_payload,
     decode_duss_parameter_payload,
     decode_rm_frame,
-    decode_stick_payload,
 )
 from .simulator import VirtualGamepad
 
 
 def _hex(text: str) -> bytes:
-    cleaned = text.replace(" ", "").replace(":", "").replace("0x", "")
+    cleaned = text.strip().replace(" ", "").replace(":", "").replace("_", "")
+    if cleaned.lower().startswith("0x"):
+        cleaned = cleaned[2:]
+    if "0x" in cleaned.lower():
+        raise ValueError("only a leading 0x prefix is allowed")
+    if not cleaned or len(cleaned) % 2:
+        raise ValueError("hex input must contain an even number of digits")
     return bytes.fromhex(cleaned)
 
 
@@ -29,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rm = sub.add_parser("decode-rm", help="decode a 20-byte RM 0x96 frame (hex)")
     p_rm.add_argument("hex")
 
-    p_stick = sub.add_parser("decode-stick", help="decode a 13-byte stick payload (hex)")
+    p_stick = sub.add_parser("decode-stick", help="decode/classify a 13-byte payload (hex)")
     p_stick.add_argument("hex")
 
     p_duss = sub.add_parser("decode-duss25", help="decode a 25-byte DUSS 06/05 payload (hex)")
@@ -40,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_sim = sub.add_parser("simulate", help="decode one RM frame and print HID report JSON")
     p_sim.add_argument("hex")
-    p_sim.add_argument("--stick-mode", type=int, default=2)
+    p_sim.add_argument("--tx-mode", type=int, default=2)
     p_sim.add_argument("--timeout", type=float, default=0.25)
 
     args = parser.parse_args(argv)
@@ -48,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "decode-rm":
             obj = decode_rm_frame(_hex(args.hex)).to_dict()
         elif args.command == "decode-stick":
-            obj = decode_stick_payload(_hex(args.hex)).to_dict()
+            obj = classify_stick_payload(_hex(args.hex)).to_dict()
         elif args.command == "decode-duss25":
             obj = decode_duss_parameter_payload(_hex(args.hex)).to_dict()
         elif args.command == "matrix":
@@ -59,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.command == "simulate":
             sim = VirtualGamepad(
-                mapper=HidMapper(stick_mode=args.stick_mode),
+                mapper=HidMapper(tx_mode=args.tx_mode),
                 watchdog_timeout_s=args.timeout,
             )
             sim.start(0.0)

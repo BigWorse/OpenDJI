@@ -18,7 +18,7 @@ class ControllerProfile:
     transport: str
     stick_payload: str
     channel_encoding: str
-    stick_mode_bits: str
+    protocol_mode_bits: str
     observed_payload_lengths: str
     bridge_role: str
     evidence: str
@@ -32,7 +32,7 @@ PROFILES: dict[str, ControllerProfile] = {
         transport="DUML v1 on CDC-ACM 115200, targets 0x06 and 0x0e (Sparrow2)",
         stick_payload="DUML 06/01 and 06/27 payloads (not GFSK 13-byte stick body)",
         channel_encoding="Published 06/01 38 B has five u16 LE axes @13/16/19/22/25; live 25 B is 00 + 8x 00 00 04 (offset mapping unverified)",
-        stick_mode_bits="No GFSK stick-mode field in USB DUML; 06/27 mode byte differs by firmware",
+        protocol_mode_bits="No GFSK protocol-mode field in USB DUML; 06/27 mode byte differs by firmware",
         observed_payload_lengths="06/01=25 B (live; public 38 B); 06/27=45 B (live; public 58 B); 06/1e=6 B push (public 19 B)",
         bridge_role="PC/mobile USB-HID simulator via DUML poll; NOT an RC3 GFSK source",
         evidence="LIVE + PUBLIC/STATIC; see findings/protocol/controller-gfsk-public-refs.md §6 and spoof-roadmap.md §4",
@@ -44,7 +44,7 @@ PROFILES: dict[str, ControllerProfile] = {
         transport="2.4 GHz GFSK via goggles nRF52810/1403/dji_gfsk_agent; SPI RM 0x96 0x14 frame",
         stick_payload="13-byte 0x01/0x02 stick payload (also 20-byte RM frame body; 25-byte DUSS 06/05 on changes)",
         channel_encoding="Five 11-bit LE packed channels at payload bit offsets 0/11/22/33/44; tail conflict between public sources",
-        stick_mode_bits="Mode 3 expected (payload byte 9 = 0x0c, bits 2..4 = 3); mode 4 routes to unresolved helper",
+        protocol_mode_bits="Mode 3 expected (payload byte 9 = 0x0c, bits 2..4 = 3); mode 4 routes to unresolved helper",
         observed_payload_lengths="13-byte stick payload; 20-byte RM frame; 25-byte DUSS 0x06/0x05 state push",
         bridge_role="Primary target: decode 13 B stick -> HID report via LD_PRELOAD/FunctionFS on rooted goggles",
         evidence="STATIC + PUBLIC (hambats, Riebart) + local findings; no hardware test in this track",
@@ -56,7 +56,7 @@ PROFILES: dict[str, ControllerProfile] = {
         transport="USB DUML target 0x06; GFSK to goggles uses same dji_gfsk_agent path",
         stick_payload="USB 06/F5 (status + 3x u16 axes), 06/38 calibration, 06/7B buttons/wheel, 06/B1/03/2B IMU; GFSK 13-byte mode 6 to DUSS 01/02",
         channel_encoding="USB u16 min/center/max per axis; GFSK 13-byte 5x11-bit packed same bit positions as RC3",
-        stick_mode_bits="Mode 6 (payload byte 9 bits 2..4 = 6, e.g. byte9=0x18); routes to special_stick_fwd_221",
+        protocol_mode_bits="Mode 6 (payload byte 9 bits 2..4 = 6, e.g. byte9=0x18); routes to special_stick_fwd_221",
         observed_payload_lengths="USB 06/F5=7 B, 06/38=19 B (status+9x u16), 06/7B variable, 06/1e=6 B; GFSK 13 B (mode 6)",
         bridge_role="Same GFSK tap can see mode 6 frames but HID role mapping is Motion 3-specific; not RC-N3",
         evidence="LIVE/PUBLIC/STATIC; findings/protocol/neo2-rc3-spoof.md and controller-gfsk-public-refs.md §3.2",
@@ -99,12 +99,12 @@ def as_jsonable() -> dict[str, Any]:
 
 def render_markdown() -> str:
     lines = [
-        "| Controller | Identity | Transport | Stick payload | Stick mode bits | Live/public lengths |",
+        "| Controller | Identity | Transport | Stick payload | Protocol mode bits | Live/public lengths |",
         "|---|---|---|---|---|---|",
     ]
     for profile in PROFILES.values():
         lines.append(
-            "| {key} | {product_identity} | {transport} | {stick_payload} | {stick_mode_bits} | {observed_payload_lengths} |".format(
+            "| {key} | {product_identity} | {transport} | {stick_payload} | {protocol_mode_bits} | {observed_payload_lengths} |".format(
                 **asdict(profile)
             )
         )

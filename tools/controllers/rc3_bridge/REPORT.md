@@ -16,14 +16,14 @@ projects), **HYPOTHESIS** (not yet bench-proven).
 
 | File | Purpose |
 |---|---|
-| `rc3_protocol.py` | Decodes 13-byte stick payloads (`0x01/0x02` DUSS body), 20-byte RM `0x96 0x14` frames, and 25-byte DUSS `0x06/0x05` payloads; preserves raw bytes and flags unknown fields. |
-| `hid_map.py` | Maps decoded channels + tail bytes to an 11-byte HID report; stick modes 1–4, configurable calibration/tail layout, heartbeat dial. |
-| `simulator.py` | Deterministic virtual gamepad simulator with fail-safe neutral on watchdog timeout; ignores non-stick/unknown/bad-checksum records without zeroing last good state. |
+| `rc3_protocol.py` | Decodes/classifies 13-byte stick payloads (`0x01/0x02` DUSS body), 20-byte RM `0x96 0x14` frames, and 25-byte DUSS `0x06/0x05` payloads; preserves raw bytes and flags unknown fields. Strict default gates on flags/mode/range. |
+| `hid_map.py` | Maps decoded channels + tail bytes to an 11-byte HID report; transmitter `tx_mode` 1–4, configurable calibration/tail layout, heartbeat dial; rejects non-mode-3 (Motion 3) input. |
+| `simulator.py` | Deterministic virtual gamepad simulator with fail-safe neutral on watchdog timeout; re-validates every stick input, ignores non-stick/unknown/bad-checksum/malformed records without refreshing the watchdog, and validates monotonic timestamps. |
 | `compat_matrix.py` | Structured RC-N3 vs FPV RC3 vs Motion 3 matrix and payload-length ambiguity table. |
 | `__main__.py` | Offline CLI (`decode-rm`, `decode-stick`, `decode-duss25`, `matrix`, `simulate`). |
-| `tests/test_rc3_bridge.py` | 23 synthetic unit tests (protocol, HID, simulator, compatibility, CLI). |
-| `tests/test-output.txt` | Saved offline test run output (23 passed). |
-| `DESIGN_FUNCTIONFS_LDPRELOAD.md` | Design sketch only; no device-opening code. |
+| `tests/test_rc3_bridge.py` | 32 synthetic + fixed golden-vector unit tests (protocol/gating, HID, simulator, compatibility, CLI). |
+| `tests/test-output.txt` | Saved offline test run output (32 passed). |
+| `DESIGN_FUNCTIONFS_LDPRELOAD.md` | Design sketch only; no device-opening code. Includes external supervisor/UDC failsafe and authenticated filesystem socket. |
 
 Quick offline check:
 
@@ -54,31 +54,62 @@ so the STATIC u16 rule is used here. `decode_rm_frame` verifies both bytes.
 
 **Public conflicts exposed by the tests:**
 
-* Channel scale: hambats capture says 192..1792, centre ~992; Riebart capture
-  and local findings say 364..1684, centre 1024. The decoder keeps raw channel
-  values untouched; HID calibration is configurable (`CAL_HAMBATS`,
-  `CAL_CAPTURE`). The default classifier range is the union 192..1792 so both
-  documented endpoints decode; Riebart's stricter 344..1704 second-line rule
-  is available via `valid_range=(344, 1704)`.
-* Tail layout/byte 9: hambats documents bytes 7..9 as `40 00 12` with byte 10
-  switches, byte 11 `00`, byte 12 buttons. Riebart's RM capture shows byte 9
-  `0x0c` (mode 3), byte 10 `00` in stick records, byte 11 switch/state values
-  (`00/04/08/0c`) and byte 12 buttons/switch values. It is possible `12` in
-  the hambats document means decimal 12 (`0x0c`), but the byte 10/11 switch
-  position still differs. Both are marked unresolved; decoder preserves all
-  three tail bytes and exposes `switches_hambats` and `state_byte_raw`.
+* Channel scale: hambats capture says 192..1792, centre ~992; local findings
+  (`neo2-rc3-spoof.md`, `n3-gfsk-motion3-re.md`) and the Riebart capture say
+  364..1684, centre 1024. The decoder keeps raw channel values untouched; HID
+  calibration is configurable (`CAL_HAMBATS`, `CAL_CAPTURE`). The **safe
+  default** for classification, simulator and HID mapper is the locally
+  documented 364..1684 (`NOMINAL_RANGE`); 192..1792 is available only as an
+  explicit diagnostic/HID calibration opt-in (`PUBLIC_HAMBATS_RANGE`). A
+  public-only 344..1704 margin was not traceable to local findings and has been
+  removed from the implementation.
+* Tail layout/byte 9: hambats documents payload indices 7..9 as `40 00 12`
+  (payload index 9 = `0x12` conflicts with STATIC mode byte `0x0c`) with
+  payload index 10 switches, index 11 `00`, index 12 buttons. Riebart's RM
+  capture shows payload index 9 `0x0c` (protocol mode 3), index 10 `00` in
+  stick records, index 11 switch/state values (`00/04/08/0c`) and index 12
+  buttons/switch values. It is possible `12` in the hambats document means
+  decimal 12 (`0x0c`), but the index 10/11 switch position still differs. Both
+  are marked unresolved; decoder preserves all three tail bytes and exposes
+  `switches_hambats` and `state_byte_raw`.
 
 ### 2.2 RM `0x96 0x14` frame (20 bytes)
 
 STATIC + PUBLIC: `96 14 00 <chk_lo> <chk_hi> 02 <seq> <13-byte body>`.
 `decode_rm_frame` rejects wrong length/SOF/total_len, flags bad checksum,
 classifies `stick`, `other0`, `unknown` or `bad_checksum`, and retains raw bytes.
-`other0` is matched by the documented PUBLIC signature (`frame[4]=02`,
-`frame[7]=01`, `frame[16]=1c`, `frame[17]=ee`); non-stick records never become
-channel data in the simulator. `extract_rm_frame` tries offset 0, 0x20, then a
-SOF scan, covering both public capture offsets.
+`other0` is matched ONLY on actual payload data bytes (`payload[0]=0x01`,
+`payload[9]=0x1c`, `payload[10]=0xee`), never on `frame[4]` (which is the
+checksum high byte; verified with the same payload at `seq=0xff`, where
+`frame[4]=0x03`). Non-stick records never become channel data in the
+simulator. `extract_rm_frame` tries offset 0, 0x20, then a SOF scan, covering
+both public capture offsets.
 
-### 2.3 DUSS `0x06/0x05` 25-byte payload
+### 2.3 Strict gating for HID/watchdog input
+
+`classify_stick_payload()` rejects (`record_type="unknown"` or `"other0"`) and
+does not update HID state or watchdog when:
+
+* payload flags bit 0 is set;
+* protocol mode bits (payload byte 9 bits 2..4) are not in the allowed set
+  (default: only mode 3 / `rc171`); mode 6 (Motion 3) and mode 4 are rejected
+  by default and mode 6 is also rejected by `HidMapper.map_stick`;
+* any channel is outside `valid_range` (default 364..1684);
+* the PUBLIC other0 payload signature matches; or
+* the RM frame has bad checksum / `data_type != 2` / malformed framing.
+
+`VirtualGamepad` re-validates every input path (`feed_rm_frame`,
+`feed_stick_bytes`, `feed_stick_payload`) and `HidMapper.map_stick` re-runs
+strict payload classification, so decoded object shortcuts cannot bypass
+gating. `feed_rm_frame_safe` / `feed_stick_bytes_safe` convert malformed
+frames into counters without touching state; the strict methods raise
+`FrameError` and leave state unchanged. `protocol_mode_bits` (payload mode
+3/4/6) is deliberately named separately from transmitter `tx_mode` (HID layout
+1–4). Timestamps must be monotonic non-decreasing; `start()` resets stats and
+state. A malformed/unknown record holds the last good state only until the
+watchdog timeout, never as a newly accepted target.
+
+### 2.4 DUSS `0x06/0x05` 25-byte payload
 
 Decoded as five LE `u16` channels at bytes 0..9 (neutral `0x0400`), byte 12
 state flags (record/C1/C2/mode bits are HYPOTHESIS from `neo2-rc3-spoof.md`),
@@ -94,17 +125,22 @@ disambiguate.
   (0..1600), byte 8 buttons 1–8 (`payload[12]`), byte 9 buttons 9–16 (tail
   layout configurable), byte 10 Dial heartbeat flipping 0 ↔ 255 every 8 fresh
   packets.
-* Mode 2 mapping is PUBLIC-verified: left X = ch3 (yaw), left Y = ch2
-  (throttle, inverted), right X = ch0 (roll), right Y = ch1 (pitch, inverted).
-  Modes 1/3/4 follow the standard 4-mode assignment grid and are HYPOTHESIS for
-  this controller until a bench correlation.
+* Transmitter `tx_mode` 2 mapping is PUBLIC-verified: left X = ch3 (yaw), left
+  Y = ch2 (throttle, inverted), right X = ch0 (roll), right Y = ch1 (pitch,
+  inverted). `tx_mode` 1/3/4 follow the standard 4-mode assignment grid and are
+  HYPOTHESIS for this controller until a bench correlation. Protocol mode 6
+  (Motion 3) is rejected by this RC3 mapper.
+* Default calibration follows the locally documented strict range
+  (`CAL_CAPTURE`: 364/1024/1684); `CAL_HAMBATS` (192/992/1792) is opt-in.
 * Neutral report: sticks centred, throttle channel at minimum → left Y = 1600
-  (HID bottom), other axes = 800 for the default calibration, buttons/dial 0.
+  (HID bottom), other axes = 800 for both default profiles, buttons/dial 0.
 * Watchdog: `VirtualGamepad.tick(now)` emits one neutral report when no fresh
-  stick record arrived within `watchdog_timeout_s` (default 0.25 s, a design
-  choice, not a captured RC3 value). Non-stick/unknown/bad-checksum records do
-  not refresh the watchdog and do not zero last good values; this tolerates the
-  ~1 Hz `other0` record inside a ~196 Hz stick stream.
+  accepted stick record arrived within `watchdog_timeout_s` (default 0.25 s, a
+  design choice, not a captured RC3 value). Non-stick/unknown/bad-checksum/
+  malformed records do not refresh the watchdog and do not zero last good
+  values; this tolerates the ~1 Hz `other0` record inside a ~196 Hz stick
+  stream. The watchdog runs only while the daemon lives; crash/exit neutral
+  requires the external supervisor/UDC failsafe described in the design doc.
 * Raw payload is attached to every mapped report for diagnostics.
 
 ## 4. Compatibility matrix (RC-N3 vs FPV RC3 vs Motion 3)
@@ -115,7 +151,7 @@ disambiguate.
 | USB host | Bottom `2ca3:1020` C5, `ff/43/01` + 2 CDC-ACM; top iAP/LogicLink | No direct USB-HID/CDC joystick path found; rooted goggles becomes USB-HID | `2ca3:1021`, IF0 `ff/43/01` bulk EP01/81 |
 | Link | DUML v1 on CDC 115200, target `0x06`/`0x0e` (Sparrow2) | Goggles nRF52810/`1403`/`dji_gfsk_agent`; SPI RM `0x96 0x14` | USB DUML target `0x06`; GFSK to goggles through same agent |
 | Stick data | `06/01` / `06/27` payloads; LIVE 25 B / 45 B vs public 38 B / 58 B; LIVE `06/1e` 6 B vs public 19 B | 13-byte `0x01/0x02` body (20-byte RM frame); 25-byte DUSS `06/05` on change | USB `06/F5` 7 B (status+3×u16), `06/38`, `06/7B`, `06/B1`+`03/2B`; GFSK 13 B mode 6 |
-| Stick mode bits | none in USB DUML | mode 3 → byte 9 `0x0c` | mode 6 → byte 9 `0x18` |
+| Protocol mode bits | none in USB DUML | mode 3 → payload byte 9 `0x0c` | mode 6 → payload byte 9 `0x18` |
 | Channel encoding | public: five `u16 LE` offsets 13/16/19/22/25; LIVE 25 B offset map unverified | five 11-bit packed; scale conflict 192..1792 vs 364..1684 | USB u16; GFSK same 5×11-bit packing |
 | Bridge use | PC/mobile USB-HID simulator via DUML polling; **not** a GFSK 13-byte source | Primary target for rooted-goggles tap → HID | Same tap can see mode 6 frames but role/semantics differ |
 | Evidence | LIVE + PUBLIC/STATIC | STATIC + PUBLIC; not deployed here | LIVE/PUBLIC/STATIC |
@@ -154,12 +190,16 @@ disambiguate.
 
 ## 5. Safety boundaries used in this track
 
-* Offline/static code, synthetic fixtures, and unit tests only.
+* Offline/static code, synthetic fixtures, fixed golden vectors, and unit tests
+  only.
 * No `/dev` opens, no USB/ADB/SPI/GPIO, no writes to goggles/RC/N3/G2/G3/O4, no
   RF transmission, no pairing/loader/calibration commands.
 * No shared repository files changed; all new files are under
   `tools/controllers/rc3_bridge/`.
 * No flight/bench deployment. The design sketch describes future work only.
+* A daemon-local watchdog cannot guarantee neutral after process crash/exit;
+  any future deployment needs an external supervisor/UDC disconnect failsafe
+  and an authenticated filesystem socket as specified in the design doc.
 
 ## 6. Next bench test (owner-gated only, none run here)
 

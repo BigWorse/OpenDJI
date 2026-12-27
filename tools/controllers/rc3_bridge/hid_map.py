@@ -10,6 +10,11 @@ The report layout follows the public hambats/dji-fpv-remote3-gamepad reference:
     9     buttons 9..16 (switch byte; public tail-index conflict is configurable)
     10    Dial heartbeat (flips 0 <-> 255 every N fresh packets)
 
+Naming: `protocol_mode_bits` is the payload byte-9 protocol mode (3=rc171,
+6=rc221 Motion 3, 4=unresolved). `tx_mode` is the transmitter stick layout
+(mode 1..4). The RC3 HID mapper accepts only protocol mode 3; mode 6 belongs
+to a separate Motion 3 mapping and is explicitly rejected here.
+
 No device is opened here. This module only transforms bytes in memory.
 """
 
@@ -20,23 +25,26 @@ import struct
 from typing import Sequence
 
 from .rc3_protocol import (
+    DEFAULT_VALID_RANGE,
+    PROTOCOL_MODE_RC171,
     PUBLIC_HAMBATS_CENTER,
     PUBLIC_HAMBATS_MAX,
     PUBLIC_HAMBATS_MIN,
     Rc3StickPayload,
     TAIL_LAYOUT_HAMBATS,
     TAIL_LAYOUT_RIEBART,
+    classify_stick_payload,
 )
 
 REPORT_SIZE = 11
 AXIS_RANGE = 1600  # 0..1600 as in the public HID mapping
 
-# Transmitter stick-mode -> (left X, left Y, right X, right Y) raw channel
+# Transmitter stick layout -> (left X, left Y, right X, right Y) raw channel
 # indices. The decoded payload roles are fixed from the public capture:
 # ch0 right X, ch1 right Y, ch2 left Y, ch3 left X.
 # Mode 2 is public-verified (hambats). Modes 3 and 4 follow the standard
 # 4-mode assignment grid and remain HYPOTHESIS until a bench correlation.
-STICK_MODE_CHANNELS = {
+TX_MODE_CHANNELS = {
     1: (3, 1, 0, 2),  # left yaw/pitch, right roll/throttle
     2: (3, 2, 0, 1),  # left yaw/throttle, right roll/pitch (PUBLIC verified)
     3: (0, 2, 3, 1),  # left roll/throttle, right yaw/pitch
@@ -51,6 +59,9 @@ class HidCalibration:
     max: int = PUBLIC_HAMBATS_MAX
 
     def __post_init__(self) -> None:
+        values = (self.min, self.center, self.max)
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in values):
+            raise ValueError("calibration values must be integers")
         if not (0 <= self.min < self.center < self.max <= 0x7FF):
             raise ValueError("calibration must satisfy 0 <= min < center < max <= 2047")
 
@@ -117,26 +128,40 @@ class Rc3HidReport:
 
 
 class HidMapper:
-    """Stateful mapper: calibration, stick mode, tail layout and heartbeat."""
+    """Stateful mapper: calibration, tx_mode, tail layout and heartbeat."""
 
     def __init__(
         self,
         *,
-        stick_mode: int = 2,
-        calibration: HidCalibration = CAL_HAMBATS,
+        tx_mode: int = 2,
+        calibration: HidCalibration = CAL_CAPTURE,
         tail_layout: str = TAIL_LAYOUT_HAMBATS,
         heartbeat_every: int = 8,
+        valid_range: tuple[int, int] = DEFAULT_VALID_RANGE,
     ) -> None:
-        if stick_mode not in STICK_MODE_CHANNELS:
-            raise ValueError("stick_mode must be 1, 2, 3 or 4")
+        if isinstance(tx_mode, bool) or tx_mode not in TX_MODE_CHANNELS:
+            raise ValueError("tx_mode must be 1, 2, 3 or 4")
         if tail_layout not in (TAIL_LAYOUT_HAMBATS, TAIL_LAYOUT_RIEBART):
             raise ValueError("tail_layout must be 'hambats' or 'riebart'")
-        if heartbeat_every <= 0:
+        if isinstance(heartbeat_every, bool) or not isinstance(heartbeat_every, int) or heartbeat_every <= 0:
             raise ValueError("heartbeat_every must be positive")
-        self.stick_mode = stick_mode
+        try:
+            low, high = valid_range
+        except (TypeError, ValueError) as exc:
+            raise ValueError("valid_range must be a (low, high) pair") from exc
+        if (
+            isinstance(low, bool)
+            or isinstance(high, bool)
+            or not isinstance(low, int)
+            or not isinstance(high, int)
+            or not (0 <= low < high <= 0x7FF)
+        ):
+            raise ValueError("invalid valid_range")
+        self.tx_mode = tx_mode
         self.calibration = calibration
         self.tail_layout = tail_layout
         self.heartbeat_every = heartbeat_every
+        self.valid_range = (low, high)
         self._dial = 0
         self._fresh_since_flip = 0
 
@@ -160,7 +185,7 @@ class HidMapper:
     ) -> Rc3HidReport:
         if len(channels) != 5:
             raise ValueError("expected five channels")
-        lx, ly, rx, ry = STICK_MODE_CHANNELS[self.stick_mode]
+        lx, ly, rx, ry = TX_MODE_CHANNELS[self.tx_mode]
         x = self.calibration.scale(channels[lx])
         y = AXIS_RANGE - self.calibration.scale(channels[ly])
         z = self.calibration.scale(channels[rx])
@@ -185,16 +210,32 @@ class HidMapper:
         return stick.tail_bytes[1]  # payload[11] per public Riebart capture
 
     def map_stick(self, stick: Rc3StickPayload, *, fresh: bool = True) -> Rc3HidReport:
-        """Map one decoded stick payload. Only call with stick-classified data."""
+        """Map one decoded stick payload after strict RC3 re-classification."""
+        if stick.protocol_mode_bits != PROTOCOL_MODE_RC171:
+            raise ValueError(
+                "RC3 HID mapper accepts only protocol mode 3 (rc171); "
+                f"got mode {stick.protocol_mode_bits} ({stick.protocol_mode_product})"
+            )
+        classified = classify_stick_payload(
+            stick.raw,
+            protocol_modes=(PROTOCOL_MODE_RC171,),
+            valid_range=self.valid_range,
+        )
+        if not classified.is_stick or classified.stick is None:
+            raise ValueError(
+                "stick payload failed strict RC3 classification: "
+                + ",".join(classified.reasons)
+            )
+        checked = classified.stick
         if fresh:
             self._fresh_since_flip += 1
             if self._fresh_since_flip >= self.heartbeat_every:
                 self._fresh_since_flip = 0
                 self._dial = 255 if self._dial == 0 else 0
         return self.map_channels(
-            stick.channels,
-            buttons_low=stick.buttons_byte,
-            buttons_high=self._buttons_high(stick),
+            checked.channels,
+            buttons_low=checked.buttons_byte,
+            buttons_high=self._buttons_high(checked),
             dial=self._dial,
-            raw_payload=stick.raw,
+            raw_payload=checked.raw,
         )
