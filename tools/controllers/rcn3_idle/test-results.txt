@@ -1,0 +1,34 @@
+test_cli_dry_run_no_hardware (test_rcn3_idle.CliAndSafetyTests.test_cli_dry_run_no_hardware) ... ok
+test_cli_list_policy_and_print_tier_a (test_rcn3_idle.CliAndSafetyTests.test_cli_list_policy_and_print_tier_a) ... ok
+test_cli_passive_requires_explicit_flag_and_dry_run_never_opens (test_rcn3_idle.CliAndSafetyTests.test_cli_passive_requires_explicit_flag_and_dry_run_never_opens) ... ok
+test_cli_replay_json_and_dry_run_flag (test_rcn3_idle.CliAndSafetyTests.test_cli_replay_json_and_dry_run_flag) ... ok
+test_cli_replay_text_output (test_rcn3_idle.CliAndSafetyTests.test_cli_replay_text_output) ... ok
+test_cli_stop_exit_code (test_rcn3_idle.CliAndSafetyTests.test_cli_stop_exit_code) ... ok
+test_static_no_write_or_automatic_serial_path (test_rcn3_idle.CliAndSafetyTests.test_static_no_write_or_automatic_serial_path) ... ok
+test_interval_calculation_and_relative_timestamps (test_rcn3_idle.IntervalAndTimestampTests.test_interval_calculation_and_relative_timestamps) ... ok
+test_other_timestamp_prefixes (test_rcn3_idle.IntervalAndTimestampTests.test_other_timestamp_prefixes) ... ok
+test_untimestamped_log_is_marked_synthetic (test_rcn3_idle.IntervalAndTimestampTests.test_untimestamped_log_is_marked_synthetic) ... ok
+test_external_live_logs_if_present_match_fixtures (test_rcn3_idle.LiveLogReplayTests.test_external_live_logs_if_present_match_fixtures) ... ok
+test_live_01_probe_replay_safe_and_parses_expected_routes (test_rcn3_idle.LiveLogReplayTests.test_live_01_probe_replay_safe_and_parses_expected_routes) ... ok
+test_live_02_sticks_replay_safe (test_rcn3_idle.LiveLogReplayTests.test_live_02_sticks_replay_safe) ... ok
+test_live_03_top_passive_replay_empty (test_rcn3_idle.LiveLogReplayTests.test_live_03_top_passive_replay_empty) ... ok
+test_build_tier_a_query_only_allows_tier_a (test_rcn3_idle.PolicyAndWriteAuditTests.test_build_tier_a_query_only_allows_tier_a) ... ok
+test_forbidden_write_tx_triggers_stop (test_rcn3_idle.PolicyAndWriteAuditTests.test_forbidden_write_tx_triggers_stop) ... ok
+test_owner_gated_candidate_tx_is_unapproved_stop (test_rcn3_idle.PolicyAndWriteAuditTests.test_owner_gated_candidate_tx_is_unapproved_stop) ... ok
+test_required_tier_a_and_forbidden_routes_present (test_rcn3_idle.PolicyAndWriteAuditTests.test_required_tier_a_and_forbidden_routes_present) ... ok
+test_unknown_tx_route_triggers_stop (test_rcn3_idle.PolicyAndWriteAuditTests.test_unknown_tx_route_triggers_stop) ... ok
+test_malformed_raw_tx_line_triggers_stop (test_rcn3_idle.RobustnessTests.test_malformed_raw_tx_line_triggers_stop) ... ok
+test_malformed_stop_threshold (test_rcn3_idle.RobustnessTests.test_malformed_stop_threshold) ... ok
+test_noncanonical_061e_payload_not_counted_as_push (test_rcn3_idle.RobustnessTests.test_noncanonical_061e_payload_not_counted_as_push) ... ok
+test_raw_duml_bytes_parse_and_resync (test_rcn3_idle.RobustnessTests.test_raw_duml_bytes_parse_and_resync) ... ok
+test_raw_hex_text_file (test_rcn3_idle.RobustnessTests.test_raw_hex_text_file) ... ok
+test_stop_events (test_rcn3_idle.RobustnessTests.test_stop_events) ... ok
+test_unknown_valid_frame_counted_not_stop (test_rcn3_idle.RobustnessTests.test_unknown_valid_frame_counted_not_stop) ... ok
+test_configurable_family_model (test_rcn3_idle.TimingModelTests.test_configurable_family_model) ... ok
+test_default_hypothesis_and_probability (test_rcn3_idle.TimingModelTests.test_default_hypothesis_and_probability) ... ok
+test_invalid_family_model_rejected (test_rcn3_idle.TimingModelTests.test_invalid_family_model_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 0.415s
+
+OK
