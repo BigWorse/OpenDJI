@@ -1,0 +1,35 @@
+== mods/mods/neo2-rc-spoof/test_host.sh ==
+test_rc_core: OK
+== tools/controllers/rc_spoof_offline unittest ==
+test_agent_has_no_neutral_on_timeout_or_peer_check (test_rc_spoof_sim.TestGfskForwardModel.test_agent_has_no_neutral_on_timeout_or_peer_check) ... ok
+test_mode_selection_rate_limit_and_drop (test_rc_spoof_sim.TestGfskForwardModel.test_mode_selection_rate_limit_and_drop) ... ok
+test_get_fpv_rc_info_sync_gates (test_rc_spoof_sim.TestIdentityStrstr.test_get_fpv_rc_info_sync_gates) ... ok
+test_get_fpv_rc_info_sync_skips_when_type_and_valid (test_rc_spoof_sim.TestIdentityStrstr.test_get_fpv_rc_info_sync_skips_when_type_and_valid) ... ok
+test_substring_case_and_ambiguity (test_rc_spoof_sim.TestIdentityStrstr.test_substring_case_and_ambiguity) ... ok
+test_table_order_and_matches (test_rc_spoof_sim.TestIdentityStrstr.test_table_order_and_matches) ... ok
+test_event_header_offset_contract (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_event_header_offset_contract) ... ok
+test_golden_neutral_payload_and_mode_bits (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_golden_neutral_payload_and_mode_bits) ... ok
+test_sb_mode_and_arm_are_not_encoded_in_payload (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_sb_mode_and_arm_are_not_encoded_in_payload) ... ok
+test_special_remote_control_gates (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_special_remote_control_gates) ... ok
+test_special_remote_control_uses_interposed_getters (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_special_remote_control_uses_interposed_getters) ... ok
+test_type5_vs_type6_branch_and_invalid_mode6 (test_rc_spoof_sim.TestSpecialManagerAndPayload.test_type5_vs_type6_branch_and_invalid_mode6) ... ok
+test_disable_sends_one_control_neutral_then_stops (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_disable_sends_one_control_neutral_then_stops) ... ok
+test_failsafe_link_loss_keeps_injecting_neutral_when_flag_active (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_failsafe_link_loss_keeps_injecting_neutral_when_flag_active) ... ok
+test_force_identity_push_failure_masks_invalid_internal_state (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_force_identity_push_failure_masks_invalid_internal_state) ... ok
+test_forced_identity_persists_after_spoof_disabled (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_forced_identity_persists_after_spoof_disabled) ... ok
+test_hooks_forward_when_inactive (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_hooks_forward_when_inactive) ... ok
+test_hooks_spoof_only_when_flag_and_not_kill (test_rc_spoof_sim.TestSpoofRulesAndFallback.test_hooks_spoof_only_when_flag_and_not_kill) ... ok
+test_gfsk_agent_output_is_separate_from_ui_spoof (test_rc_spoof_sim.TestUIManualGateAndRadioIsolation.test_gfsk_agent_output_is_separate_from_ui_spoof) ... ok
+test_ui_gate_can_be_true_with_missing_internal_state (test_rc_spoof_sim.TestUIManualGateAndRadioIsolation.test_ui_gate_can_be_true_with_missing_internal_state) ... ok
+test_ui_manual_gate_truth_table (test_rc_spoof_sim.TestUIManualGateAndRadioIsolation.test_ui_manual_gate_truth_table) ... ok
+test_ui_spoof_does_not_affect_radio_or_air_relay (test_rc_spoof_sim.TestUIManualGateAndRadioIsolation.test_ui_spoof_does_not_affect_radio_or_air_relay) ... ok
+test_gfsk_state_is_raw_byte (test_rc_spoof_sim.TestUpdateRCInfoAndGetters.test_gfsk_state_is_raw_byte) ... ok
+test_is_standard_controller_category (test_rc_spoof_sim.TestUpdateRCInfoAndGetters.test_is_standard_controller_category) ... ok
+test_link_status_state_machine (test_rc_spoof_sim.TestUpdateRCInfoAndGetters.test_link_status_state_machine) ... ok
+test_push_failure_inconsistency (test_rc_spoof_sim.TestUpdateRCInfoAndGetters.test_push_failure_inconsistency) ... ok
+test_update_rc_info_sets_fields_callbacks_and_product (test_rc_spoof_sim.TestUpdateRCInfoAndGetters.test_update_rc_info_sets_fields_callbacks_and_product) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 0.001s
+
+OK
