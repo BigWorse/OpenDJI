@@ -26,13 +26,14 @@ MODS    := $(BUILD)/mod_menu_inject.so \
            $(BUILD)/mod_display_hook.so \
            $(BUILD)/mod_sounds.so \
            $(BUILD)/mod_background.so \
-           $(BUILD)/mod_clip_poll.so
+           $(BUILD)/mod_clip_poll.so \
+           $(BUILD)/mod_neo2_rc_spoof.so
 
 BUILD_H := build_host
 
 .PHONY: all loader mods clean docker check-host test-host test-menu test-analog \
 	test-sdr-view test-g2-video0 test-input test-display-hook test-sounds \
-	test-background test-health
+	test-background test-clip-poll test-neo2-rc-spoof test-health
 
 all: loader mods
 
@@ -72,6 +73,13 @@ $(BUILD)/mod_background.so: mods/background/background.c api.h | $(BUILD)
 $(BUILD)/mod_clip_poll.so: mods/clip-poll/clip_poll.c api.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
 
+$(BUILD)/mod_neo2_rc_spoof.so: mods/neo2-rc-spoof/neo2_rc_spoof.c \
+	    mods/neo2-rc-spoof/rc_core.c mods/neo2-rc-spoof/rc_core.h \
+	    mods/neo2-rc-spoof/mod_event.h api.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ \
+	    mods/neo2-rc-spoof/neo2_rc_spoof.c \
+	    mods/neo2-rc-spoof/rc_core.c $(LDFLAGS)
+
 # Host syntax check when no cross compiler is available:
 check-host:
 	$(HOSTCC) -fsyntax-only -I. loader/loader.c \
@@ -83,11 +91,14 @@ check-host:
 	    mods/display-hook/display_hook.c \
 	    mods/sounds/sounds.c \
 	    mods/background/background.c \
-	    mods/clip-poll/clip_poll.c
+	    mods/clip-poll/clip_poll.c \
+	    mods/neo2-rc-spoof/neo2_rc_spoof.c \
+	    mods/neo2-rc-spoof/rc_core.c
 	@echo "host syntax OK"
 
 test-host: test-health test-menu test-analog test-sdr-view test-g2-video0 test-input \
-	   test-display-hook test-sounds test-background test-clip-poll
+	   test-display-hook test-sounds test-background test-clip-poll \
+	   test-neo2-rc-spoof
 	python3 -m unittest discover -s host -p test_elf_validate.py -v
 
 # Standalone host test for the menu-inject mod (fake EW data source).
@@ -133,6 +144,11 @@ test-background:
 # clip-poll: the analog-gated answer to DJI's background-clip query.
 test-clip-poll:
 	sh mods/clip-poll/test_host.sh
+
+# neo2-rc-spoof: pure core + offline UI/state simulator (no hardware).
+test-neo2-rc-spoof:
+	sh mods/neo2-rc-spoof/test_host.sh
+	cd .. && python3 -m unittest -v tools/controllers/rc_spoof_offline/test_rc_spoof_sim.py
 
 # render health: api.h signal/flag helpers + field_daemon frames parsing.
 test-health:
