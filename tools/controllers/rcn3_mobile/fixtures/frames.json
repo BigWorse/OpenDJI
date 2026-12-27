@@ -1,0 +1,77 @@
+{
+  "description": "Offline RC-N3 fixtures. Wire frames are synthetic DUML v1 frames built with tools/duml codec; LIVE payloads are transcribed from the 2026-12-25 read-only logs; PUBLIC payloads encode public-claim layouts and must not be assumed valid on our firmware.",
+  "frames": {
+    "live_06_01_25": {
+      "source": "LIVE",
+      "note": "06/01 reply 25 B (0x0e -> 0x2a in logs/01-probe.txt)",
+      "payload_hex": "00000004000004000004000004000004000004000004000004",
+      "payload_len": 25,
+      "wire_hex": "552604d10e2a09508006010000000400000400000400000400000400000400000400000431ed",
+      "wire_len": 38
+    },
+    "live_06_27_45_a": {
+      "source": "LIVE",
+      "note": "06/27 reply 45 B with byte 19 = 0x17 (logs/01-probe.txt)",
+      "payload_hex": "002000000038084708e707c7074707000010001700000000000000000000000000000000000000000000000000",
+      "payload_len": 45,
+      "wire_hex": "553a0470062a0a50800627002000000038084708e707c707470700001000170000000000000000000000000000000000000000000000000012f6",
+      "wire_len": 58
+    },
+    "live_06_27_45_b": {
+      "source": "LIVE",
+      "note": "06/27 reply 45 B with byte 19 = 0x18 (logs/02-sticks.txt)",
+      "payload_hex": "002000000038084708e707c8074707000010001800000000000000000000000000000000000000000000000000",
+      "payload_len": 45,
+      "wire_hex": "553a0470062a0352800627002000000038084708e707c8074707000010001800000000000000000000000000000000000000000000000000265a",
+      "wire_len": 58
+    },
+    "live_06_1e_6_push": {
+      "source": "LIVE",
+      "note": "06/1e push 6 B (0x06 -> 0x0a, seq 1, type 0x20)",
+      "payload_hex": "280a00006401",
+      "payload_len": 6,
+      "wire_hex": "55130403060a010020061e280a000064013130",
+      "wire_len": 19
+    },
+    "public_06_01_38_center": {
+      "source": "PUBLIC_CLAIM",
+      "note": "38 B layout, axes at 13/16/19/22/25 all 1024",
+      "payload_hex": "0000000000000000000000000000040000040000040000040000040000000000000000000000",
+      "payload_len": 38,
+      "wire_hex": "553304c2062a00608006010000000000000000000000000000040000040000040000040000040000000000000000000000569b",
+      "wire_len": 51
+    },
+    "public_06_01_38_moved": {
+      "source": "PUBLIC_CLAIM",
+      "note": "38 B layout, axes = 1684,364,1024,512,1536",
+      "payload_hex": "000000000000000000000000009406006c010000040000020000060000000000000000000000",
+      "payload_len": 38,
+      "wire_hex": "553304c2062a0160800601000000000000000000000000009406006c010000040000020000060000000000000000000000bb31",
+      "wire_len": 51
+    },
+    "public_06_27_58_mode_n": {
+      "source": "PUBLIC_CLAIM",
+      "note": "58 B layout, mode N (byte 28=0x10), buttons fn+photo (0x06)",
+      "payload_hex": "00000000000000000000000000000000000000000000000000000000100600000000000000000000000000000000000000000000000000000000",
+      "payload_len": 58,
+      "wire_hex": "5547044f062a026080062700000000000000000000000000000000000000000000000000000000100600000000000000000000000000000000000000000000000000000000f5c7",
+      "wire_len": 71
+    },
+    "public_06_27_58_mode_c": {
+      "source": "PUBLIC_CLAIM",
+      "note": "58 B layout, mode C (byte 28=0x20), buttons 0xE0",
+      "payload_hex": "0000000000000000000000000000000000000000000000000000000020e000000000000000000000000000000000000000000000000000000000",
+      "payload_len": 58,
+      "wire_hex": "5547044f062a03608006270000000000000000000000000000000000000000000000000000000020e000000000000000000000000000000000000000000000000000000000fe7b",
+      "wire_len": 71
+    },
+    "public_06_1e_19": {
+      "source": "PUBLIC_CLAIM",
+      "note": "19 B status layout, battery byte 15 = 87",
+      "payload_hex": "00000000000000000000000000000057000000",
+      "payload_len": 19,
+      "wire_hex": "5520047b062a046080061e000000000000000000000000000000570000001bf1",
+      "wire_len": 32
+    }
+  }
+}
