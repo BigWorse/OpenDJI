@@ -23,7 +23,6 @@ void rc_config_default(rc_config_t *cfg)
     cfg->axis_arm = RC_AXIS_RY;
     cfg->arm_threshold = RC_ABS_CENTER; /* 0/2048 latching switch */
     cfg->mode_debounce_ms = 80;
-    cfg->failsafe_timeout_ms = 200;
     cfg->deadband = 0.03f;
 }
 
@@ -165,7 +164,7 @@ void rc_core_update(rc_core_t *c, uint32_t now_ms, rc_state_t *out)
     out->pitch = failsafe ? 0.0f : pitch;
     out->yaw = failsafe ? 0.0f : yaw;
     out->throttle = failsafe ? 0.0f : thr;
-    out->mode = failsafe ? c->mode_stable : c->mode_stable;
+    out->mode = c->mode_stable;
     out->arm_switch = arm_switch;
     out->armed = failsafe ? 0 : c->armed;
     out->failsafe = failsafe;
@@ -188,15 +187,36 @@ int rc_axis_to_11bit_throttle(float v)
     return clampi(out, 364, 1684);
 }
 
+uint32_t rc_key_to_mask(uint32_t code)
+{
+    if (code >= 0x130 && code <= 0x13f) return 1u << (code - 0x130);
+    if (code >= 0x2c0 && code <= 0x2c7) return 1u << (16u + (code - 0x2c0));
+    return 0;
+}
+
+int rc_comm_is_ui(const char *comm)
+{
+    if (!comm) return 0;
+    return strstr(comm, "dji_glasses") != NULL;
+}
+
 void rc_build_stick_payload(const rc_state_t *st, uint8_t out[13])
 {
     if (!out) return;
     memset(out, 0, 13);
-    if (!st) return;
-    uint64_t ch0 = (uint64_t)rc_axis_to_11bit_centered(st->roll) & 0x7ff;
-    uint64_t ch1 = (uint64_t)rc_axis_to_11bit_centered(st->pitch) & 0x7ff;
-    uint64_t ch2 = (uint64_t)rc_axis_to_11bit_throttle(st->throttle) & 0x7ff;
-    uint64_t ch3 = (uint64_t)rc_axis_to_11bit_centered(st->yaw) & 0x7ff;
+    /* Safety gate: unarmed/failsafe must not leak high throttle or stick motion. */
+    int safe = (!st) || st->failsafe || !st->armed;
+    float roll = 0.0f, pitch = 0.0f, throttle = 0.0f, yaw = 0.0f;
+    if (!safe) {
+        roll = st->roll;
+        pitch = st->pitch;
+        throttle = st->throttle;
+        yaw = st->yaw;
+    }
+    uint64_t ch0 = (uint64_t)rc_axis_to_11bit_centered(roll) & 0x7ff;
+    uint64_t ch1 = (uint64_t)rc_axis_to_11bit_centered(pitch) & 0x7ff;
+    uint64_t ch2 = (uint64_t)rc_axis_to_11bit_throttle(throttle) & 0x7ff;
+    uint64_t ch3 = (uint64_t)rc_axis_to_11bit_centered(yaw) & 0x7ff;
     uint64_t ch4 = 1024u & 0x7ff; /* aux/dial neutral until mapped */
     uint64_t v = ch0 | (ch1 << 11) | (ch2 << 22) | (ch3 << 33) | (ch4 << 44);
     for (int i = 0; i < 8; i++) out[1 + i] = (uint8_t)((v >> (8 * i)) & 0xff);
@@ -211,6 +231,7 @@ void rc_build_neutral_payload(uint8_t out[13])
 {
     rc_state_t st;
     memset(&st, 0, sizeof st);
+    st.armed = 1; /* explicit bench-only bypass of the ARM gate */
     st.mode = RC_MODE_NORMAL;
     st.throttle = 0.5f; /* all five channels = 1024 for the UI neutral frame */
     rc_build_stick_payload(&st, out);

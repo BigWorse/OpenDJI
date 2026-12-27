@@ -1,10 +1,10 @@
 {
   "id": "neo2-rc-spoof",
   "name": "Neo 2 / Bumblebee RC spoof (observer Gate 1)",
-  "version": "0.2.1-b1",
+  "version": "0.3.0-b1",
   "so": "mod_neo2_rc_spoof.so",
   "type": "app",
   "default": false,
   "preload": true,
-  "note": "Gate 1 observe + UI/state spoof ONLY (not radio/air relay): reads Bumblebee evdev, maps CH1-4, CH6 SB N/S/M, CH5 SF ARM; when flag /data/local/tmp/odji/neo2-rc-spoof-spoof exists, interposes RCProductTypeManager getRCType/isRCTypeValid/isStandardController, RCConnectionHandler getRcLinkStatus, GfskManager getGfskState and injects 13-byte 0x01/0x02 into SpecialManager::specialRemoteControl. rc-kill disables getter spoof and sends one control-neutral frame. Forced internal RC type can persist after disabling; Manual/SB/ARM not encoded. See README/assessment. MIT, original code."
+  "note": "Gate 1 observe + UI/state spoof ONLY (not radio/air relay): reads Bumblebee evdev, maps CH1-4, CH6 SB N/S/M, CH5 SF ARM; when flag /data/local/tmp/odji/neo2-rc-spoof-spoof exists in dji_glasses process, interposes RCProductTypeManager getRCType/isRCTypeValid/isStandardController, RCConnectionHandler getRcLinkStatus, GfskManager getGfskState and injects 13-byte 0x01/0x02 into SpecialManager::specialRemoteControl. Unarmed/failsafe payloads are forced control-neutral (throttle 364); bench-only flag neo2-rc-spoof-bench-neutral injects golden all-1024 for UI bench. rc-kill disables getter spoof and sends one control-neutral frame. Forced internal RC type can persist; SB/buttons not encoded; getGfskState==4 unproven. See README/assessment. MIT, original code."
 }

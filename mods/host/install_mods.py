@@ -62,7 +62,8 @@ MODS_DIR = "/vendor"          # flat mod directory; ODJI_MODS_DIR points here
 # loader. plan() also reads "preload": true from mod.json; this set is the
 # fallback for interposing mods whose descriptor omits the flag (or is absent).
 INTERPOSING_MODS = {"display-hook", "sounds", "background", "input-guard",
-                    "clip-poll", "resource-redirect", "duml-probe"}
+                    "clip-poll", "resource-redirect", "duml-probe",
+                    "neo2-rc-spoof"}
 VENDOR_PUSH = os.path.join(REPO, "tools", "root", "vendor_push.py")
 
 

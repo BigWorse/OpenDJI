@@ -30,8 +30,10 @@ elif docker image inspect opendji-mods-builder >/dev/null 2>&1; then
                /src/mods/neo2-rc-spoof/neo2_rc_spoof.c \
                /src/mods/neo2-rc-spoof/rc_core.c'
 else
-    echo "no NDK r27c and no opendji-mods-builder image; host syntax check only" >&2
-    gcc -fsyntax-only -I../.. -Wall -Wextra neo2_rc_spoof.c rc_core.c
-    exit 0
+    echo "no NDK r27c and no opendji-mods-builder image; running host syntax check only (NO .so built)" >&2
+    if gcc -fsyntax-only -I../.. -Wall -Wextra neo2_rc_spoof.c rc_core.c; then
+        echo "host syntax OK, but cross-build artifact was NOT produced" >&2
+    fi
+    exit 2
 fi
 file "$OUT/mod_neo2_rc_spoof.so"

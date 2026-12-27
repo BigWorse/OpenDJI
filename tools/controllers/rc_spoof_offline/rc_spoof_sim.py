@@ -1,17 +1,12 @@
 """Offline state simulator for the neo2-rc-spoof goggles UI/state spoof.
 
-This is an offline, host-only model of the logic verified from local artifacts
-(N3 01.00.1300 libapp_util.so sha256 25230c0a... and G3 01.00.1600
-libapp_util.so sha256 afe182d6...).  It contains no vendor code and does not
-open any device, socket, USB, ADB, RF or /dev file.
+Offline host-only model of logic verified from local artifacts (N3 01.00.1300
+libapp_util.so sha256 25230c0a... and G3 01.00.1600 libapp_util.so sha256
+afe182d6...).  No vendor code; no device, socket, USB, ADB, RF or /dev access.
 
-Two distinct universes are modelled on purpose:
-
-* goggles UI / DUSS state (RCProductTypeManager, RCConnectionHandler,
-  GfskManager, SpecialManager, SpoofLayer), and
-* a separate radio/air relay stub that the UI spoof never touches.
-
-The tests assert that fooling the first universe does not change the second.
+The goggles UI/state universe and a separate inert radio/air relay model are
+kept distinct. Tests assert that fooling the first does not change the second.
+This is a logic model, not proof of stock UI behaviour or on-device results.
 """
 
 from dataclasses import dataclass, field
@@ -21,7 +16,6 @@ from typing import Callable, Dict, List, Optional, Tuple
 # Verified constants from static RE of N3 1300 libapp_util.so
 # ---------------------------------------------------------------------------
 
-# strstr table in RCProductTypeManager::getFpvRCInfoSync (order matters).
 RC_TYPE_MATCH_TABLE: Tuple[Tuple[str, int], ...] = (
     ("rcjs170", 1),
     ("rcss170", 2),
@@ -36,31 +30,38 @@ RC_TYPE_INVALID = 0
 RC_TYPE_RC221 = 5
 RC_TYPE_RC171 = 6
 
-# RCProductType object category values observed in libapp_util.so:
+# Product category values seen in libapp_util.so:
 # isMotionController == (category == 1), isJoyStickController == (category == 2),
 # isStandardController == (category == 3).
 PRODUCT_CATEGORY_MOTION = 1
 PRODUCT_CATEGORY_JOYSTICK = 2
 PRODUCT_CATEGORY_STANDARD = 3
 
-# Stick mode bits: (*(u32 *)(payload + 9) >> 2) & 7, from gfsk_stick_fwd and
-# SpecialManager::specialRemoteControl.
-STICK_MODE_RC171 = 3    # RC3 path (helper gfsk_special_stick_fwd_171)
-STICK_MODE_1695 = 4     # third/unknown helper (mode 4)
-STICK_MODE_RC221 = 6    # Motion 3 path
+# Stick mode bits: (*(u32 *)(payload + 9) >> 2) & 7.
+STICK_MODE_RC171 = 3
+STICK_MODE_1695 = 4
+STICK_MODE_RC221 = 6
 
-# Values forced by the existing mod (mods/mods/neo2-rc-spoof/neo2_rc_spoof.c).
 SPOOF_RC_TYPE = 6
 SPOOF_RC_TYPE_VALID = 1
 SPOOF_IS_STANDARD = 0
 SPOOF_RC_LINK_STATUS = 1
-SPOOF_GFSK_STATE = 4
+SPOOF_GFSK_STATE = 4  # findings assumption; raw getter semantics unproven
 
-# Event layout consumed by SpecialManager::specialRemoteControl:
-#   event + 0x10: u32 payload length (must be 13)
-#   event + 0x14: 13-byte payload
+# Event layout consumed by SpecialManager::specialRemoteControl (N3/G3):
+# event + 0x10 = u32 len (must be 13), event + 0x14 = 13-byte payload.
 EVENT_LEN_OFFSET = 0x10
 EVENT_PAYLOAD_OFFSET = 0x14
+EVENT_SIZE = 33
+
+# Fail-closed values when a real symbol cannot be resolved (must match mod C).
+FAIL_CLOSED = {
+    "get_type": 0,
+    "type_valid": False,
+    "is_standard": True,
+    "link_status": False,
+    "gfsk_state": 0,
+}
 
 
 def rc_type_from_device_info(text: str) -> int:
@@ -71,13 +72,17 @@ def rc_type_from_device_info(text: str) -> int:
     return RC_TYPE_INVALID
 
 
+def rc_comm_is_ui(comm: str) -> bool:
+    """Process gate: only the dji_glasses UI process may spoof getters."""
+    return "dji_glasses" in comm if comm else False
+
+
 @dataclass
 class RcProductTypeManagerSim:
     """Model of RCProductTypeManager fields/behaviour (N3 1300 offsets).
 
-    Offsets in real libapp_util.so:
-      +0x12c last_type, +0x130 last_connected_type, +0x134 rc_type,
-      +0x138 valid, +0x140 product_type*
+    +0x12c last_type, +0x130 last_connected_type, +0x134 rc_type,
+    +0x138 valid, +0x140 product_type* (category at +0xc).
     """
 
     rc_type: int = 0
@@ -86,11 +91,11 @@ class RcProductTypeManagerSim:
     last_connected_type: int = 0
     product_category: Optional[int] = None
     push_ok: bool = True
-    callbacks: List[str] = field(default_factory=list)
+    callbacks: List[Callable[[], None]] = field(default_factory=list)
     push_calls: int = 0
     product_updates: List[int] = field(default_factory=list)
+    category_by_type: Dict[int, Optional[int]] = field(default_factory=dict)
 
-    # -- raw field accessors (what non-interposed internal users could read) --
     def get_rc_type(self) -> int:
         return self.rc_type
 
@@ -103,7 +108,7 @@ class RcProductTypeManagerSim:
     def push_rc_info(self) -> bool:
         self.push_calls += 1
         if not self.push_ok:
-            # pushRCInfo clears the valid flag on failure and returns -1001.
+            # pushRCInfo clears [0x138] and returns -1001 on failure.
             self.valid = False
             return False
         return True
@@ -113,45 +118,38 @@ class RcProductTypeManagerSim:
         if rc_type == 0:
             self.product_category = None
         else:
-            # The exact type -> product category factory mapping was not
-            # needed to verify the gate logic, so leave it caller-controlled.
-            self.product_category = getattr(self, "_category_by_type", {}).get(rc_type)
+            self.product_category = self.category_by_type.get(rc_type)
 
     def update_rc_info(self, rc_type: int) -> bool:
         """Replicate RCProductTypeManager::updateRCInfo(RC_TYPE)."""
         self.rc_type = rc_type
         self.valid = True
         if self.push_rc_info() is False:
-            # Disassembly returns early here after pushRCInfo clears valid.
             return False
         self.update_rc_product_type(rc_type)
         for cb in self.callbacks:
-            cb()  # type: ignore[operator]
+            cb()
         if rc_type != 0:
             self.last_connected_type = rc_type
         self.last_type = rc_type
         return True
 
     def on_rc_link_status_changed(self, up: bool) -> None:
-        """Replicate RCProductTypeManager::onRCLinkStatusChanged."""
+        """Replicate onRCLinkStatusChanged(up=false): clear valid/last_type."""
         if up:
             return
         self.valid = False
-        self.last_type = 0
+        self.last_type = 0  # [0x130] is NOT cleared in the binary
         self.update_rc_product_type(0)
         self.push_rc_info()
         for cb in self.callbacks:
-            cb()  # type: ignore[operator]
+            cb()
 
     def get_fpv_rc_info_sync(self, device_info: str, link_status: bool,
                              standard_rc_own_flight_auth: bool = False) -> int:
-        """Replicate getFpvRCInfoSync: match strstr, then gated updateRCInfo."""
         matched = rc_type_from_device_info(device_info)
-        # 1f544c: skip only if current type != 0 AND valid != 0.
         if not (self.rc_type != 0 and self.valid):
-            # 1f545c: requires RCConnectionHandler::getRcLinkStatus() == true.
             if link_status:
-                # 1f5468: skip if isStandardRcOwnFlightAuth() is true.
                 if not standard_rc_own_flight_auth:
                     self.update_rc_info(matched)
         return matched
@@ -161,17 +159,20 @@ class RCConnectionHandlerSim:
     """Model of RCConnectionHandler link-status state machine.
 
     getRcLinkStatus() returns (state == 1); state 0/2/3 are non-connected or
-    transitional states seen in setRCLinkStatus().
+    transitional. setRCLinkStatus(false) from state 1 enters state 2 and fires
+    callbacks, including RCProductTypeManager::onRCLinkStatusChanged(false).
     """
 
     def __init__(self) -> None:
         self.state = 0
         self.link_callbacks: List[Callable[[bool], None]] = []
+        self.set_calls: List[bool] = []
 
     def get_rc_link_status(self) -> bool:
         return self.state == 1
 
     def set_rc_link_status(self, up: bool) -> None:
+        self.set_calls.append(bool(up))
         old = self.state
         if self.state in (0, 2, 3):
             self.state = 1 if up else 3
@@ -183,11 +184,7 @@ class RCConnectionHandlerSim:
 
 
 class GfskManagerSim:
-    """Model of GfskManager::getGfskState() (raw byte at this+0x10).
-
-    The meaning of state 4 is not established from the local artifact; this
-    class only models that the getter returns the raw byte.
-    """
+    """Model of GfskManager::getGfskState() (raw byte at this+0x10)."""
 
     def __init__(self, state: int = 0) -> None:
         self.state = state & 0xff
@@ -197,25 +194,60 @@ class GfskManagerSim:
 
 
 class SpecialManagerSim:
-    """Model of SpecialManager::specialRemoteControl (N3 1300 0x20b4e0).
+    """Model of SpecialManager::specialRemoteControl (N3 0x20b4e0).
 
-    It checks audience mode, requires len == 13 at event+0x10, reads payload
-    at event+0x14, extracts stick mode bits from payload+9, calls the
-    interposed RCProductTypeManager getters and branches on RC type.  The
-    duss_event header cmd_id/cmd_set fields are not read by this function.
+    Verified branch behaviour (jump table N3 0x12b592):
+      type 1 -> valid? push+pack; then gimbal check
+      type 2 -> gimbal/FlyCtrlManager::isLocked only; no push/valid check
+      type 3 -> invalid-type log; no push
+      type 4 -> valid? push only
+      type 5 -> counter-limited valid? push + handleRadioPacketERP (always)
+      type 6 -> gimbal check; valid? push+pack
+    Common tail stores payload/mode; a mode change from a non-0xff previous
+    mode invokes RCConnectionHandler::setRCLinkStatus(false), and registered
+    callback vectors at this+0x70/+0x88/+0xa0 are invoked.
     """
 
     def __init__(self, get_rc_type: Callable[[], int],
                  is_rc_type_valid: Callable[[], bool],
-                 audience: bool = False) -> None:
+                 audience: bool = False,
+                 link_setter: Optional[Callable[[bool], None]] = None,
+                 gimbal_locked: bool = False,
+                 has_callbacks_70: bool = False,
+                 has_callbacks_88: bool = False,
+                 has_callbacks_a0: bool = False) -> None:
         self.get_rc_type = get_rc_type
         self.is_rc_type_valid = is_rc_type_valid
         self.audience = audience
+        self.link_setter = link_setter or (lambda up: None)
+        self.gimbal_locked = gimbal_locked
+        self.has_callbacks_70 = has_callbacks_70
+        self.has_callbacks_88 = has_callbacks_88
+        self.has_callbacks_a0 = has_callbacks_a0
+        self.current_mode = 0xff      # [this+0x1d], constructor writes 0xffff
+        self.previous_mode = 0xff     # [this+0x1e]
+        self.stored_payload = bytes(13)
         self.pushed = 0
         self.packed_flight_record = 0
         self.gimbal_visible = 0
+        self.handle_radio_packet_erp = 0
+        self.link_status_clears = 0
+        self.invalid_type_logs = 0
+        self.type5_calls = 0
+        self.callback_calls = {"70": 0, "88": 0, "a0": 0}
         self.seen_mode: Optional[int] = None
         self.last_payload: Optional[bytes] = None
+
+    def _prev_ch4(self) -> int:
+        v = int.from_bytes(self.stored_payload[1:9], "little")
+        return (v >> 44) & 0x7ff
+
+    def _gimbal_condition(self, new_payload: bytes) -> bool:
+        v = int.from_bytes(new_payload[1:9], "little")
+        new_ch4 = (v >> 44) & 0x7ff
+        diff = abs(new_ch4 - self._prev_ch4())
+        center = abs(1024 - new_ch4)
+        return diff > 5 or center >= 21
 
     def special_remote_control(self, payload: bytes, length: Optional[int] = None,
                                cmd_id: int = 2, cmd_set: int = 0,
@@ -225,40 +257,71 @@ class SpecialManagerSim:
             return -1001
         if length is None:
             length = len(payload)
-        if length != 13:
-            return -1001
-        if len(payload) < 13:
+        if length != 13 or len(payload) < 13:
             return -1001
         payload = bytes(payload[:13])
         w8 = int.from_bytes(payload[9:13], "little")
         mode = (w8 >> 2) & 7
         self.seen_mode = mode
         self.last_payload = payload
+        gimbal = self._gimbal_condition(payload)
         rc_type = self.get_rc_type()
-        if rc_type == 6:
-            # Type 6 / rc171 branch (0x20b78c): requires valid before pushing.
+        if rc_type == 1:
             if self.is_rc_type_valid():
                 self.pushed += 1
                 self.packed_flight_record += 1
-            return 0
-        if rc_type == 5:
-            # Type 5 / rc221 branch (0x20b72c).
+            if gimbal:
+                self.gimbal_visible += 1
+        elif rc_type == 2:
+            if gimbal and self.gimbal_locked:
+                self.gimbal_visible += 1
+        elif rc_type == 3:
+            self.invalid_type_logs += 1
+        elif rc_type == 4:
             if self.is_rc_type_valid():
                 self.pushed += 1
-            return 0
-        if rc_type in (1, 2, 4):
-            if rc_type == 2:
+        elif rc_type == 5:
+            self.type5_calls += 1
+            if self.type5_calls % 5 == 0 and self.is_rc_type_valid():
+                self.pushed += 1
+            self.handle_radio_packet_erp += 1
+        elif rc_type == 6:
+            if gimbal:
                 self.gimbal_visible += 1
             if self.is_rc_type_valid():
                 self.pushed += 1
-                if rc_type == 1:
-                    self.packed_flight_record += 1
-            return 0
+                self.packed_flight_record += 1
+        else:
+            self.invalid_type_logs += 1
+
+        # Common tail: store payload, mode-change link clear, callbacks.
+        self.stored_payload = payload
+        if mode != self.previous_mode:
+            old = self.previous_mode
+            self.current_mode = mode
+            if old != 0xff:
+                self.link_status_clears += 1
+                self.link_setter(False)
+            self.previous_mode = mode
+        if self.has_callbacks_70:
+            self.callback_calls["70"] += 1
+        if self.has_callbacks_88:
+            self.callback_calls["88"] += 1
+        if self.has_callbacks_a0:
+            self.callback_calls["a0"] += 1
         return 0
+
+    def special_remote_control_event(self, event: bytes) -> int:
+        if len(event) < EVENT_PAYLOAD_OFFSET + 13:
+            return -1001
+        length = int.from_bytes(event[EVENT_LEN_OFFSET:EVENT_LEN_OFFSET + 4],
+                                "little")
+        payload = event[EVENT_PAYLOAD_OFFSET:EVENT_PAYLOAD_OFFSET + 13]
+        return self.special_remote_control(payload, length=length)
 
 
 # ---------------------------------------------------------------------------
-# Pure stick payload helpers (mirror mods/neo2-rc-spoof/rc_core.c)
+# Pure stick payload helpers (mirror mods/mods/neo2-rc-spoof/rc_core.c)
 # ---------------------------------------------------------------------------
 
 def clampf(v: float, lo: float, hi: float) -> float:
@@ -295,7 +358,7 @@ class RcState:
     pitch: float = 0.0
     throttle: float = 0.0
     yaw: float = 0.0
-    mode: int = 0          # RC_MODE_NORMAL=0, SPORT=1, MANUAL=2
+    mode: int = 0
     arm_switch: int = 0
     armed: int = 0
     failsafe: int = 0
@@ -304,17 +367,27 @@ class RcState:
 
 
 def build_stick_payload(state: RcState) -> bytes:
-    ch0 = axis_to_11bit_centered(state.roll) & 0x7ff
-    ch1 = axis_to_11bit_centered(state.pitch) & 0x7ff
-    ch2 = axis_to_11bit_throttle(state.throttle) & 0x7ff
-    ch3 = axis_to_11bit_centered(state.yaw) & 0x7ff
+    """Mirror rc_build_stick_payload including H1 ARM/failsafe safety gate.
+
+    Unarmed or failsafe state discards live values and emits control-neutral:
+    roll/pitch/yaw centered 1024, throttle low 364.
+    """
+    safe = bool(state.failsafe) or not bool(state.armed)
+    roll = 0.0 if safe else state.roll
+    pitch = 0.0 if safe else state.pitch
+    throttle = 0.0 if safe else state.throttle
+    yaw = 0.0 if safe else state.yaw
+    ch0 = axis_to_11bit_centered(roll) & 0x7ff
+    ch1 = axis_to_11bit_centered(pitch) & 0x7ff
+    ch2 = axis_to_11bit_throttle(throttle) & 0x7ff
+    ch3 = axis_to_11bit_centered(yaw) & 0x7ff
     ch4 = 1024 & 0x7ff
     v = ch0 | (ch1 << 11) | (ch2 << 22) | (ch3 << 33) | (ch4 << 44)
     out = bytearray(13)
     for i in range(8):
         out[1 + i] = (v >> (8 * i)) & 0xff
     out[0] = 0
-    out[9] = (STICK_MODE_RC171 & 7) << 2  # 0x0c
+    out[9] = (STICK_MODE_RC171 & 7) << 2
     out[10] = 0
     out[11] = 0
     out[12] = 0
@@ -322,7 +395,21 @@ def build_stick_payload(state: RcState) -> bytes:
 
 
 def build_neutral_payload() -> bytes:
-    return build_stick_payload(RcState(throttle=0.5))
+    """Bench-only golden all-1024 calibration-neutral frame (bypasses gate)."""
+    return build_stick_payload(RcState(throttle=0.5, armed=1))
+
+
+def build_control_neutral_payload() -> bytes:
+    """Failsafe/unarmed control-neutral: centered axes, throttle low 364."""
+    return build_stick_payload(RcState(armed=0))
+
+
+def build_injection_event(payload: bytes) -> bytes:
+    ev = bytearray(EVENT_SIZE)
+    ev[0] = 2  # cosmetic; specialRemoteControl ignores header ids
+    ev[EVENT_LEN_OFFSET:EVENT_LEN_OFFSET + 4] = (13).to_bytes(4, "little")
+    ev[EVENT_PAYLOAD_OFFSET:EVENT_PAYLOAD_OFFSET + 13] = payload[:13]
+    return bytes(ev)
 
 
 def extract_stick_mode(payload: bytes) -> int:
@@ -350,8 +437,7 @@ class ForwardedEvent:
 class GfskAgentSim:
     """Model of gfsk_stick_fwd mode selection/rate-limit/drop logic.
 
-    It deliberately has no peer/auth check, mirroring the static finding, and
-    it is a separate component from the UI spoof layer.
+    No peer/auth check (verified static finding); separate from UI spoof.
     """
 
     def __init__(self) -> None:
@@ -368,10 +454,8 @@ class GfskAgentSim:
             return "drop"
         mode = (w >> 2) & 7
         if mode == 6:
-            # Every call: 0x0102 to 0x1c06, then 0x0102 to 0x1c00.
             self.events.append(ForwardedEvent("0x1c06", 1, 2, msg))
             self.events.append(ForwardedEvent("0x1c00", 1, 2, msg))
-            # 0x0605 on change/record edge (simplified edge detection).
             rec = msg[11] if len(msg) > 11 else 0
             if msg != self.last_13_mode6 or rec != self.last_record_mode6:
                 neutral = bytes([0x00, 0x04, 0x00, 0x04, 0x00, 0x04, 0x00,
@@ -392,16 +476,14 @@ class GfskAgentSim:
 
 
 # ---------------------------------------------------------------------------
-# Radio / air relay stub: explicitly separate from the UI spoof
+# Radio / air relay stub: separate from the UI spoof
 # ---------------------------------------------------------------------------
 
 class RadioAirRelaySim:
-    """Deliberately inert model of the aircraft/radio world.
+    """Inert aircraft/radio model with a call tripwire.
 
-    UI/state spoof operations never receive a reference to this object, so the
-    simulator can assert that none of them alter radio state or deliver air
-    commands.  This encodes the adversarial claim: UI spoof does not prove or
-    implement the RF link/air relay.
+    SpoofLayerSim holds an optional reference only so tests can assert no
+    method is ever invoked; it contains no RF/air-relay implementation.
     """
 
     def __init__(self) -> None:
@@ -410,12 +492,14 @@ class RadioAirRelaySim:
         self.rf_link_up = False
         self.tx_frames_sent = 0
         self.air_commands: List[Tuple[int, int, bytes]] = []
+        self.api_calls = 0
 
-    def snapshot(self) -> Tuple[bool, Optional[str], bool, int, int]:
+    def snapshot(self) -> Tuple[bool, Optional[str], bool, int, int, int]:
         return (self.radio_powered, self.paired_peer_sn, self.rf_link_up,
-                self.tx_frames_sent, len(self.air_commands))
+                self.tx_frames_sent, len(self.air_commands), self.api_calls)
 
     def real_air_command(self, cmd_set: int, cmd_id: int, payload: bytes) -> bool:
+        self.api_calls += 1
         if not (self.rf_link_up and self.paired_peer_sn):
             return False
         self.tx_frames_sent += 1
@@ -430,75 +514,172 @@ class RadioAirRelaySim:
 class SpoofLayerSim:
     def __init__(self, pm: RcProductTypeManagerSim,
                  link: RCConnectionHandlerSim, gfsk: GfskManagerSim,
-                 special: SpecialManagerSim) -> None:
+                 special: SpecialManagerSim,
+                 radio: Optional[RadioAirRelaySim] = None) -> None:
         self.pm = pm
         self.link = link
         self.gfsk = gfsk
         self.special = special
-        self.flag_exists = False       # /data/local/tmp/odji/neo2-rc-spoof-spoof
-        self.kill_exists = False       # /data/local/tmp/odji/rc-kill
+        self.radio = radio  # kept only as a test tripwire; never touched
+        self.comm = "dji_glasses"
+        self.flag_exists = False
+        self.kill_exists = False
+        self.bench_neutral = False
+        self.symbols_available = {
+            "get_type": True, "type_valid": True, "is_standard": True,
+            "link_status": True, "gfsk_state": True, "rc_get_instance": True,
+            "update_rc_info": True, "special_get_instance": True,
+            "special_remote": True,
+        }
+        self.logs: List[str] = []
+        self._missing_logged: set = set()
+        self._symbols_logged = False
         self._last_force_ms = 0
         self.g_injected = False
         self.last_inject_ms = 0
         self.injected_frames: List[bytes] = []
+        self.inject_rets: List[int] = []
+        self.inject_ok = 0
+        self.inject_fail = 0
         self.neutral_after_disable = 0
-        self.last_force_result: Optional[bool] = None
         self.force_attempts = 0
+        self.force_calls = 0
+        self.last_force_result: Optional[bool] = None
+        self.last_inject_safe: Optional[bool] = None
+        self.injection_started_logged = False
+
+    def log(self, msg: str) -> None:
+        self.logs.append(msg)
+
+    def log_symbols(self) -> None:
+        if self._symbols_logged:
+            return
+        self._symbols_logged = True
+        self.log(
+            "symbols " + " ".join(
+                "%s=%d" % (k, int(v))
+                for k, v in sorted(self.symbols_available.items())
+            ) + " comm_ui=%d comm=%s" % (
+                int(rc_comm_is_ui(self.comm)), self.comm))
+
+    def _missing(self, key: str) -> None:
+        if key not in self._missing_logged:
+            self._missing_logged.add(key)
+            self.log("symbol missing: %s (fail-closed fallback)" % key)
+
+    def ui_process_ok(self) -> bool:
+        return rc_comm_is_ui(self.comm)
 
     def spoof_active(self) -> bool:
+        if not self.ui_process_ok():
+            return False
         return self.flag_exists and not self.kill_exists
 
-    # Interposed getters. When inactive they forward to the real getter.
+    # Interposed getters. When inactive they forward to the real getter or
+    # fail closed (logged) if the real symbol is missing.
     def hook_get_rc_type(self) -> int:
-        return SPOOF_RC_TYPE if self.spoof_active() else self.pm.get_rc_type()
+        if self.spoof_active():
+            return SPOOF_RC_TYPE
+        if not self.symbols_available["get_type"]:
+            self._missing("get_type")
+            return FAIL_CLOSED["get_type"]
+        return self.pm.get_rc_type()
 
     def hook_is_rc_type_valid(self) -> bool:
-        return bool(SPOOF_RC_TYPE_VALID) if self.spoof_active() \
-            else self.pm.is_rc_type_valid()
+        if self.spoof_active():
+            return bool(SPOOF_RC_TYPE_VALID)
+        if not self.symbols_available["type_valid"]:
+            self._missing("type_valid")
+            return FAIL_CLOSED["type_valid"]
+        return self.pm.is_rc_type_valid()
 
     def hook_is_standard_controller(self) -> bool:
-        return bool(SPOOF_IS_STANDARD) if self.spoof_active() \
-            else self.pm.is_standard_controller()
+        if self.spoof_active():
+            return bool(SPOOF_IS_STANDARD)
+        if not self.symbols_available["is_standard"]:
+            self._missing("is_standard")
+            return FAIL_CLOSED["is_standard"]
+        return self.pm.is_standard_controller()
 
     def hook_get_rc_link_status(self) -> bool:
-        return bool(SPOOF_RC_LINK_STATUS) if self.spoof_active() \
-            else self.link.get_rc_link_status()
+        if self.spoof_active():
+            return bool(SPOOF_RC_LINK_STATUS)
+        if not self.symbols_available["link_status"]:
+            self._missing("link_status")
+            return FAIL_CLOSED["link_status"]
+        return self.link.get_rc_link_status()
 
     def hook_get_gfsk_state(self) -> int:
-        return SPOOF_GFSK_STATE if self.spoof_active() \
-            else self.gfsk.get_gfsk_state()
+        if self.spoof_active():
+            return SPOOF_GFSK_STATE
+        if not self.symbols_available["gfsk_state"]:
+            self._missing("gfsk_state")
+            return FAIL_CLOSED["gfsk_state"]
+        return self.gfsk.get_gfsk_state()
 
     def force_identity(self, now_ms: int) -> None:
         if now_ms - self._last_force_ms < 1000 and self._last_force_ms != 0:
             return
         self._last_force_ms = now_ms
         self.force_attempts += 1
+        if (not self.symbols_available["rc_get_instance"]
+                or not self.symbols_available["update_rc_info"]):
+            self._missing("force_identity_symbols")
+            return
+        self.force_calls += 1
         self.last_force_result = self.pm.update_rc_info(SPOOF_RC_TYPE)
 
     def inject_stick(self, payload: bytes) -> int:
-        # Event header is zeroed except cmd_id low byte = 2; no cmd_set is set.
-        # specialRemoteControl ignores the header cmd_id/cmd_set anyway.
-        return self.special.special_remote_control(payload, length=13,
-                                                   cmd_id=2, cmd_set=0)
+        if (not self.symbols_available["special_get_instance"]
+                or not self.symbols_available["special_remote"]):
+            self._missing("special_remote_symbols")
+            self.inject_fail += 1
+            self.inject_rets.append(-1)
+            return -1
+        ev = build_injection_event(payload)
+        ret = self.special.special_remote_control_event(ev)
+        self.inject_rets.append(ret)
+        if ret == 0:
+            self.inject_ok += 1
+        else:
+            self.inject_fail += 1
+        return ret
 
     def tick(self, now_ms: int, state: RcState, link_ok: bool) -> None:
+        self.log_symbols()
         if self.spoof_active():
             self.force_identity(now_ms)
-            if (link_ok or self.g_injected) and now_ms - self.last_inject_ms >= 50:
-                payload = build_stick_payload(state)
-                if self.inject_stick(payload) == 0:
+            can_inject = self.bench_neutral or link_ok or self.g_injected
+            if can_inject and now_ms - self.last_inject_ms >= 50:
+                if self.bench_neutral:
+                    payload = build_neutral_payload()
+                    safe = True
+                else:
+                    payload = build_stick_payload(state)
+                    safe = bool(state.failsafe) or not bool(state.armed)
+                ret = self.inject_stick(payload)
+                if ret == 0:
                     self.injected_frames.append(payload)
+                self.last_inject_safe = safe
+                if not self.injection_started_logged:
+                    self.injection_started_logged = True
+                    self.log("spoof injection started (%s, special_ret=%d)" % (
+                        "bench-neutral-all1024" if self.bench_neutral else
+                        "control-neutral-unarmed-or-failsafe" if safe else
+                        "armed-live", ret))
                 self.g_injected = True
                 self.last_inject_ms = now_ms
         elif self.g_injected:
-            # Worker builds payload from zeroed state with throttle low and
-            # sends one neutral frame, then stops injecting.
-            zero = RcState(mode=state.mode)
+            zero = RcState(mode=state.mode)  # unarmed -> control-neutral 364
             payload = build_stick_payload(zero)
-            if self.inject_stick(payload) == 0:
+            ret = self.inject_stick(payload)
+            if ret == 0:
                 self.injected_frames.append(payload)
             self.neutral_after_disable += 1
             self.g_injected = False
+            self.log("spoof disabled; sent control-neutral (ok=%d fail=%d "
+                     "neutral=%d)" % (self.inject_ok, self.inject_fail,
+                                      self.neutral_after_disable))
 
 
 def manual_ui_gate(get_rc_type: Callable[[], int],
@@ -506,12 +687,10 @@ def manual_ui_gate(get_rc_type: Callable[[], int],
                    is_standard: Callable[[], bool],
                    get_link: Callable[[], bool],
                    get_gfsk: Callable[[], int]) -> bool:
-    """Conservative model of the Manual/Custom UI gate from static findings.
+    """MODEL ONLY of a plausible Manual/Custom gate from static findings.
 
-    This mirrors the documented gate ingredients (DeviceRCInfo.Valid, RC3
-    type 6, non-standard category, link status, gfsk state == 4).  The exact
-    UI predicate is not fully proven, so tests use it as an observable-model
-    gate, not as proof of what the stock UI does.
+    The exact stock predicate is not proven; simulator tests exercise this
+    model as an observable proxy, not as proof of stock UI behaviour.
     """
     return (is_rc_type_valid()
             and get_rc_type() == RC_TYPE_RC171

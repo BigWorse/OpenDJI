@@ -400,6 +400,22 @@ host_helper = ""
 log = "mount-test.log"
 description = "Diagnostic only: tries a bind mount of a silent buzzer.json over the stock file in dji_sys. Not part of the Makefile MODS list; never install by default."
 
+[mods.neo2-rc-spoof]
+id = "neo2-rc-spoof"
+name = "Neo 2 / Bumblebee goggles UI-state spoof (bench scaffold)"
+path = "mods/mods/neo2-rc-spoof"
+so = "mod_neo2-rc-spoof.so"
+build = "mod_neo2_rc_spoof.so"
+type = "preload"
+devices = ["n3", "g3"]
+deps = []
+risk = "high"
+default = false
+needs_ui_restart = true
+host_helper = ""
+log = "neo2-rc-spoof.log"
+description = "UI/state only, NOT radio/air relay: LD_PRELOAD interposes RCProductTypeManager/RCConnectionHandler/GfskManager getters in dji_glasses (process-gated) and injects synthetic 13-byte 0x01/0x02 frames via SpecialManager::specialRemoteControl while neo2-rc-spoof-spoof exists. Unarmed/failsafe payloads are control-neutral; neo2-rc-spoof-bench-neutral is bench-only golden all-1024. Must be in LD_PRELOAD itself so interposition re-binds libapp_util.so PLT calls. Not hardware-tested; forced internal RC type can persist; see assessment."
+
 [mods.vendor-test]
 id = "vendor-test"
 name = "/vendor write capability probe (diagnostic)"

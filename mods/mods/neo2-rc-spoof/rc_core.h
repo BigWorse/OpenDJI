@@ -2,7 +2,8 @@
  *
  * Maps Jumper Bumblebee evdev controls to canonical RC state, implements the
  * SB 3-position mode switch, SF latching ARM interlock, failsafe neutral and
- * the verified 13-byte DUSS 0x01/0x02 goggle stick payload.
+ * the 13-byte DUSS 0x01/0x02 goggle stick payload (layout/stick-mode verified;
+ * non-neutral channel order/buttons remain unverified assumptions).
  *
  * Verified live mapping (Alioth, 2026-12-24):
  *   ABS_X=roll(CH1), ABS_Y=pitch(CH2), ABS_Z=throttle(CH3), ABS_RX=yaw(CH4)
@@ -45,7 +46,7 @@ typedef struct {
     int axis_arm;
     int arm_threshold;
     int mode_debounce_ms;
-    int failsafe_timeout_ms;
+    /* Failsafe is link/kill-driven (evdev is event-only); no idle timeout. */
     float deadband;
     int invert_roll;
     int invert_pitch;
@@ -100,14 +101,28 @@ int rc_mode_from_raw(int raw);
 int rc_axis_to_11bit_centered(float v);
 int rc_axis_to_11bit_throttle(float v);
 
-/* Verified 13-byte goggle 0x01/0x02 payload (W1/W2):
+/* Evdev key -> 24-bit button mask (bits 0..23, no collision).
+ * 0x130..0x13f -> bits 0..15; 0x2c0..0x2c7 -> bits 16..23. */
+uint32_t rc_key_to_mask(uint32_t code);
+
+/* Process gate helper: true if comm contains the UI process name. */
+int rc_comm_is_ui(const char *comm);
+
+/* 13-byte goggle 0x01/0x02 payload:
  *   [0]=0; [1..8]=5x11-bit LE at bit offsets 0,11,22,33,44;
  *   [9] bits 2..4 = stick mode (3=RC3); [10..12]=button/record flags (0 here).
- * Channel order default: ch0=roll, ch1=pitch, ch2=throttle, ch3=yaw, ch4=aux
- * (order is a testable assumption; neutral is unambiguous). */
+ * SAFETY GATE: if st is NULL or st->armed == 0 or st->failsafe != 0, live stick
+ * values are discarded and the payload is control-neutral (roll/pitch/yaw
+ * centered 1024, throttle low 364). This prevents unarmed high-throttle frames.
+ * Channel order defaults ch0=roll, ch1=pitch, ch2=throttle, ch3=yaw, ch4=aux;
+ * only the neutral golden vector/layout is verified, motion order is assumed. */
 void rc_build_stick_payload(const rc_state_t *st, uint8_t out[13]);
 
-/* Neutral/failsafe payload helper. */
+/* Bench calibration-neutral helper: all five channels 1024 (golden W2).
+ * Bypasses the ARM gate by design; use only as an explicit offline/bench
+ * neutral-only frame with no aircraft/props, never as failsafe (throttle 1024
+ * is mid-throttle). Normal failsafe/disable frames use rc_build_stick_payload
+ * with armed=0, giving throttle 364. */
 void rc_build_neutral_payload(uint8_t out[13]);
 
 #endif
