@@ -1,0 +1,47 @@
+test_crc_known_values_and_frame_crc (test_decoder.CrcAndRoundtripTests.test_crc_known_values_and_frame_crc) ... ok
+test_live_and_public_lengths_roundtrip (test_decoder.CrcAndRoundtripTests.test_live_and_public_lengths_roundtrip) ... ok
+test_0601_25b_from_0a_route_preserved (test_decoder.LiveFormatTests.test_0601_25b_from_0a_route_preserved) ... ok
+test_0601_25b_live_sparrow2_no_axis_mapping (test_decoder.LiveFormatTests.test_0601_25b_live_sparrow2_no_axis_mapping) ... ok
+test_061e_6b_live_push_hypotheses (test_decoder.LiveFormatTests.test_061e_6b_live_push_hypotheses) ... ok
+test_0627_45b_live_unknown_layout_and_varying_byte (test_decoder.LiveFormatTests.test_0627_45b_live_unknown_layout_and_varying_byte) ... ok
+test_0601_38b_all_zero_still_preserves_raw (test_decoder.PublicFormatTests.test_0601_38b_all_zero_still_preserves_raw) ... ok
+test_0601_38b_public_candidates (test_decoder.PublicFormatTests.test_0601_38b_public_candidates) ... ok
+test_061e_19b_public_battery_candidate (test_decoder.PublicFormatTests.test_061e_19b_public_battery_candidate) ... ok
+test_0627_58b_public_candidates (test_decoder.PublicFormatTests.test_0627_58b_public_candidates) ... ok
+test_other_route_preserved_raw (test_decoder.PublicFormatTests.test_other_route_preserved_raw) ... ok
+test_unknown_length_is_flagged (test_decoder.PublicFormatTests.test_unknown_length_is_flagged) ... ok
+test_resync_garbage_corrupt_and_split_feeds (test_decoder.StreamResyncTests.test_resync_garbage_corrupt_and_split_feeds) ... ok
+test_trailing_partial_kept (test_decoder.StreamResyncTests.test_trailing_partial_kept) ... ok
+test_default_never_maps_anything (test_hid_and_uinput.MappingSafetyTests.test_default_never_maps_anything) ... ok
+test_live_formats_stay_unmapped_even_when_public_opt_in (test_hid_and_uinput.MappingSafetyTests.test_live_formats_stay_unmapped_even_when_public_opt_in) ... ok
+test_public_38b_opt_in_maps_axes (test_hid_and_uinput.MappingSafetyTests.test_public_38b_opt_in_maps_axes) ... ok
+test_dry_run_never_opens_device (test_hid_and_uinput.UinputDryRunTests.test_dry_run_never_opens_device) ... ok
+test_injected_opener_not_called_in_dry_run (test_hid_and_uinput.UinputDryRunTests.test_injected_opener_not_called_in_dry_run) ... ok
+test_no_serial_or_usb_modules_imported (test_hid_and_uinput.UinputDryRunTests.test_no_serial_or_usb_modules_imported) ... ok
+test_button_mask_and_validation (test_hid_and_uinput.VirtualJoystickTests.test_button_mask_and_validation) ... ok
+test_initial_report_is_neutral_no_input (test_hid_and_uinput.VirtualJoystickTests.test_initial_report_is_neutral_no_input) ... ok
+test_timeout_zero_rejected (test_hid_and_uinput.VirtualJoystickTests.test_timeout_zero_rejected) ... ok
+test_update_scale_buttons_and_neutral_on_timeout (test_hid_and_uinput.VirtualJoystickTests.test_update_scale_buttons_and_neutral_on_timeout) ... ok
+test_0624_example_vectors_when_explicitly_gated (test_polls.OwnerGatedWriteTests.test_0624_example_vectors_when_explicitly_gated) ... ok
+test_0624_never_targets_0x0e (test_polls.OwnerGatedWriteTests.test_0624_never_targets_0x0e) ... ok
+test_0624_refused_without_owner_gate (test_polls.OwnerGatedWriteTests.test_0624_refused_without_owner_gate) ... ok
+test_log_vectors_match (test_polls.PollVectorTests.test_log_vectors_match) ... ok
+test_payload_and_non_ack_refused (test_polls.PollVectorTests.test_payload_and_non_ack_refused) ... ok
+test_t2_examples_match_roadmap_exact_bytes (test_polls.PollVectorTests.test_t2_examples_match_roadmap_exact_bytes) ... ok
+test_t3_calibration_get_requires_flag (test_polls.PollVectorTests.test_t3_calibration_get_requires_flag) ... ok
+test_unknown_and_write_commands_refused (test_polls.PollVectorTests.test_unknown_and_write_commands_refused) ... ok
+test_cli_emit_polls_exact_t2 (test_replay_cli.CliTests.test_cli_emit_polls_exact_t2) ... ok
+test_cli_replay_dry_run_json (test_replay_cli.CliTests.test_cli_replay_dry_run_json) ... ok
+test_cli_replay_text_output_and_timeout_warning (test_replay_cli.CliTests.test_cli_replay_text_output_and_timeout_warning) ... ok
+test_cli_requires_action (test_replay_cli.CliTests.test_cli_requires_action) ... ok
+test_invalid_payload_length_rejected (test_replay_cli.FixtureReplayTests.test_invalid_payload_length_rejected) ... ok
+test_live_fixture_from_logs (test_replay_cli.FixtureReplayTests.test_live_fixture_from_logs) ... ok
+test_log_style_fixture (test_replay_cli.FixtureReplayTests.test_log_style_fixture) ... ok
+test_public_claim_fixture (test_replay_cli.FixtureReplayTests.test_public_claim_fixture) ... ok
+test_replay_text_plain_hex (test_replay_cli.FixtureReplayTests.test_replay_text_plain_hex) ... ok
+test_resync_fixture (test_replay_cli.FixtureReplayTests.test_resync_fixture) ... ok
+
+----------------------------------------------------------------------
+Ran 42 tests in 0.007s
+
+OK
