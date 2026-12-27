@@ -1,0 +1,28 @@
+test_compat_matrix_core_facts_and_length_ambiguity (test_rc3_bridge.CompatibilityAndCliTests.test_compat_matrix_core_facts_and_length_ambiguity) ... ok
+test_offline_cli_smoke (test_rc3_bridge.CompatibilityAndCliTests.test_offline_cli_smoke) ... ok
+test_rc_n3_25_byte_payload_is_not_an_rc3_stick_payload (test_rc3_bridge.CompatibilityAndCliTests.test_rc_n3_25_byte_payload_is_not_an_rc3_stick_payload) ... ok
+test_calibration_profiles_map_center_and_endpoints (test_rc3_bridge.HidMapperTests.test_calibration_profiles_map_center_and_endpoints) ... ok
+test_mode2_endpoints_directions_and_inversion (test_rc3_bridge.HidMapperTests.test_mode2_endpoints_directions_and_inversion) ... ok
+test_neutral_report_and_byte_layout (test_rc3_bridge.HidMapperTests.test_neutral_report_and_byte_layout) ... ok
+test_raw_payload_is_attached_to_report (test_rc3_bridge.HidMapperTests.test_raw_payload_is_attached_to_report) ... ok
+test_stick_modes_1_to_4_axis_assignments (test_rc3_bridge.HidMapperTests.test_stick_modes_1_to_4_axis_assignments) ... ok
+test_tail_layouts_buttons_and_heartbeat (test_rc3_bridge.HidMapperTests.test_tail_layouts_buttons_and_heartbeat) ... ok
+test_channel_bit_bleed_is_isolated (test_rc3_bridge.ProtocolTests.test_channel_bit_bleed_is_isolated) ... ok
+test_duss_25_byte_parameter_layout (test_rc3_bridge.ProtocolTests.test_duss_25_byte_parameter_layout) ... ok
+test_extract_rm_frame_offsets_and_scan (test_rc3_bridge.ProtocolTests.test_extract_rm_frame_offsets_and_scan) ... ok
+test_mode_bits_3_4_6_and_unknown (test_rc3_bridge.ProtocolTests.test_mode_bits_3_4_6_and_unknown) ... ok
+test_other0_and_unknown_classification (test_rc3_bridge.ProtocolTests.test_other0_and_unknown_classification) ... ok
+test_pack_unpack_endpoints_center_and_offsets (test_rc3_bridge.ProtocolTests.test_pack_unpack_endpoints_center_and_offsets) ... ok
+test_raw_payload_and_tail_preserved (test_rc3_bridge.ProtocolTests.test_raw_payload_and_tail_preserved) ... ok
+test_rm_frame_checksum_covers_full_u16 (test_rc3_bridge.ProtocolTests.test_rm_frame_checksum_covers_full_u16) ... ok
+test_rm_wrapper_malformed_rejected (test_rc3_bridge.ProtocolTests.test_rm_wrapper_malformed_rejected) ... ok
+test_wrong_lengths_are_rejected (test_rc3_bridge.ProtocolTests.test_wrong_lengths_are_rejected) ... ok
+test_nonstick_at_1hz_does_not_reset_watchdog_or_channels (test_rc3_bridge.SimulatorTests.test_nonstick_at_1hz_does_not_reset_watchdog_or_channels) ... ok
+test_other0_unknown_and_bad_checksum_hold_last_good (test_rc3_bridge.SimulatorTests.test_other0_unknown_and_bad_checksum_hold_last_good) ... ok
+test_simulator_rejects_bad_timeout (test_rc3_bridge.SimulatorTests.test_simulator_rejects_bad_timeout) ... ok
+test_watchdog_neutral_after_timeout_and_recovery (test_rc3_bridge.SimulatorTests.test_watchdog_neutral_after_timeout_and_recovery) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.006s
+
+OK
