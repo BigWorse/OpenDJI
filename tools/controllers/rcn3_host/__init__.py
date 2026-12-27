@@ -31,7 +31,7 @@ from .polls import (
     build_rc_status_poll,
     build_simulator_mode_frame,
 )
-from .replay import ReplayResult, replay_file, replay_text
+from .replay import ReplayResult, UnsafeReplayPathError, replay_file, replay_text
 
 __all__ = [
     "CandidateField",
@@ -54,6 +54,7 @@ __all__ = [
     "build_calibration_get_t3",
     "build_simulator_mode_frame",
     "ReplayResult",
+    "UnsafeReplayPathError",
     "replay_file",
     "replay_text",
 ]

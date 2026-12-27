@@ -9,12 +9,52 @@ hex fixtures do carry wire bytes.
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .decoder import DecodedMessage, StreamDecoder, StreamStats
 from .duml_bridge import Frame, encode
+
+MAX_REPLAY_BYTES = 16 * 1024 * 1024
+
+
+class UnsafeReplayPathError(ValueError):
+    """Replay path is not a safe, bounded regular file (device/FIFO/dir)."""
+
+
+def read_replay_text(path: str | Path) -> str:
+    """Read a replay file only if it is a bounded regular file.
+
+    ``os.stat`` follows symlinks, so a symlink to a char/block device, FIFO
+    or directory is rejected before ``open``.  No serial/USB device node is
+    ever opened by replay, even with --dry-run.
+    """
+    p = Path(path)
+    try:
+        st = os.stat(p)
+    except OSError as exc:
+        raise UnsafeReplayPathError(f"replay: cannot stat {p}: {exc}") from exc
+    if not stat.S_ISREG(st.st_mode):
+        raise UnsafeReplayPathError(
+            f"replay: refusing non-regular file (mode={oct(st.st_mode)}): {p}"
+        )
+    if st.st_size > MAX_REPLAY_BYTES:
+        raise UnsafeReplayPathError(
+            f"replay: file too large ({st.st_size} > {MAX_REPLAY_BYTES} bytes): {p}"
+        )
+    with open(p, "rb") as fh:
+        data = fh.read(MAX_REPLAY_BYTES + 1)
+    if len(data) > MAX_REPLAY_BYTES:
+        raise UnsafeReplayPathError(
+            f"replay: file grew beyond {MAX_REPLAY_BYTES} bytes: {p}"
+        )
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise UnsafeReplayPathError(f"replay: not valid UTF-8 text: {exc}") from exc
 
 _LOG_LINE_RE = re.compile(
     r"^\s*(?:(?:RX|TX|PUSH)\s+)?"
@@ -143,4 +183,4 @@ def replay_text(text: str, *, path: str = "") -> ReplayResult:
 
 def replay_file(path: str | Path) -> ReplayResult:
     p = Path(path)
-    return replay_text(p.read_text(encoding="utf-8"), path=str(p))
+    return replay_text(read_replay_text(p), path=str(p))

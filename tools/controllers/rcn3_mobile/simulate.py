@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
+import stat
 import sys
 
 HERE = pathlib.Path(__file__).resolve()
@@ -22,6 +24,31 @@ from hid_mapper import (  # noqa: E402
     WATCHDOG_DEFAULT_S,
 )
 
+MAX_FIXTURE_BYTES = 4 * 1024 * 1024
+
+
+def _read_fixtures_text(path: str | pathlib.Path) -> str:
+    """Read fixtures JSON only from a bounded regular file (never a device)."""
+    p = pathlib.Path(path)
+    try:
+        st = os.stat(p)
+    except OSError as exc:
+        raise ValueError(f"fixtures: cannot stat {p}: {exc}") from exc
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(
+            f"fixtures: refusing non-regular file (mode={oct(st.st_mode)}): {p}"
+        )
+    if st.st_size > MAX_FIXTURE_BYTES:
+        raise ValueError(f"fixtures: file too large ({st.st_size} bytes): {p}")
+    with p.open("rb") as fh:
+        raw = fh.read(MAX_FIXTURE_BYTES + 1)
+    if len(raw) > MAX_FIXTURE_BYTES:
+        raise ValueError(f"fixtures: file grew beyond {MAX_FIXTURE_BYTES} bytes: {p}")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"fixtures: not valid UTF-8 text: {exc}") from exc
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -31,7 +58,11 @@ def main() -> int:
         help="path to fixtures JSON",
     )
     args = ap.parse_args()
-    data = json.loads(pathlib.Path(args.fixtures).read_text(encoding="utf-8"))
+    try:
+        data = json.loads(_read_fixtures_text(args.fixtures))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     frames = data["frames"]
 
     def show(label: str, report) -> None:

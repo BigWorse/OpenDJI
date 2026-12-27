@@ -19,7 +19,7 @@ mappings that have not been verified by moving sticks/buttons.
 | `polls.py` | Offline builder for exact read-only poll frames (`06/01`, `06/27`, plus observed `06/1e` and optional T3 `06/38`). Refuses writes; allowlists targets `0x06/0x0e` and senders `0x2a/0x0a`; `06/24` only with explicit `owner_gate=True` and target `0x06`. |
 | `hid.py` | Pure-Python `VirtualJoystick` / `HIDReport` model (6 axes, 16 buttons, mode, flags, 16-byte portable report) with neutral-on-timeout watchdog; opt-in public 38 B axes (validated range) and 58 B mode/buttons mapping. |
 | `uinput_backend.py` | Optional Linux uinput writer, **dry-run by default**; modern consistent `UI_DEV_SETUP` + `UI_ABS_SETUP` setup, injectable syscalls for fake-based tests, watchdog contract documented; never opened by CLI/tests. |
-| `replay.py` | Offline parser/replayer for raw wire-hex fixtures, `WIRE` lines and log-format `RX`/`PUSH`/`TX` lines (log lines are re-encoded, not raw CRC captures). |
+| `replay.py` | Offline parser/replayer for raw wire-hex fixtures, `WIRE` lines and log-format `RX`/`PUSH`/`TX` lines (log lines are re-encoded, not raw CRC captures). Reads only bounded regular files (`stat.S_ISREG`); devices/FIFOs/directories/symlinks to devices are rejected before `open`. |
 | `cli.py`, `__main__.py` | CLI: `--replay <log/fixture>`, `--dry-run` (informational marker; always offline), `--emit-polls`, `--json`, `--timeout`, optional unverified-public-mapping opt-in. Shows per-message joystick steps, active-before-timeout state and explicit timeout-neutral state. |
 | `fixtures/` | **Reconstructed** wire fixtures from our 2026-12-25 logs, **synthetic** public-layout fixtures, log-style excerpt, resync fixture. |
 | `tests/` | Stdlib `unittest` suite (60 tests). |
@@ -69,9 +69,11 @@ an informational marker: this build never opens a backend regardless of it.
 - DUML v1 framing and CRC are reused from `tools/duml/duml/frame.py`:
   `55 | len+ver(2) | crc8 | src | dst | seq(2 LE) | type | set | id | payload | crc16 LE`.
   Our `StreamDecoder` validates header CRC8 as soon as 4 header bytes exist,
-  **before** waiting for the claimed total length, so a false `0x55` with a
-  plausible length/version cannot stall resync and swallow a following valid
-  frame. (The shared `frame.py` `decode_stream` was left unchanged.)
+  **before** waiting for the claimed total length, and scans ahead for a
+  complete CRC-valid frame when a false `0x55` has a valid CRC8 plus a long
+  claimed length. It therefore recovers both bogus-CRC8 and valid-CRC8/long
+  false syncs without swallowing the following valid frame. (The shared
+  `frame.py` `decode_stream` was left unchanged.)
 - T2 poll vectors (exact bytes, CRC verified by tests):
   - `06/01` seq `0x5300`: `550d04332a06005340060138e5`
   - `06/27` seq `0x5301`: `550d04332a06015340062748aa`

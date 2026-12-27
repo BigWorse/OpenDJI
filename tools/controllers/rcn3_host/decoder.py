@@ -450,6 +450,32 @@ class StreamDecoder:
         self._buf = bytearray()
         self.stats = StreamStats()
 
+    def _scan_ahead_for_frame(self) -> int | None:
+        """Find a complete CRC-valid frame at offset > 0 in the buffer."""
+        buf = bytes(self._buf)
+        pos = 1
+        while True:
+            pos = buf.find(SYNC, pos)
+            if pos < 0:
+                return None
+            if len(buf) - pos >= 4:
+                total = buf[pos + 1] | ((buf[pos + 2] & 0x03) << 8)
+                version = (buf[pos + 2] >> 2) & 0x3F
+                if (
+                    total < BODY_OVERHEAD
+                    or total > MAX_FRAME
+                    or version != VERSION_V1
+                    or crc8(buf[pos:pos + 3]) != buf[pos + 3]
+                ):
+                    pos += 1
+                    continue
+            try:
+                decode(buf[pos:])
+            except (NeedMoreData, FrameError):
+                pos += 1
+                continue
+            return pos
+
     def feed(self, data: bytes | bytearray | memoryview) -> list[DecodedMessage]:
         self._buf.extend(bytes(data))
         out: list[DecodedMessage] = []
@@ -487,6 +513,14 @@ class StreamDecoder:
                 del self._buf[:1]
                 continue
             if len(self._buf) < total:
+                # A false 0x55 with valid CRC8 and a long claimed total must
+                # not stall/swallow a complete valid frame already buffered.
+                ahead = self._scan_ahead_for_frame()
+                if ahead is not None:
+                    self.stats.garbage_bytes += ahead
+                    self.stats.resync_events += 1
+                    del self._buf[:ahead]
+                    continue
                 break
             candidate = bytes(self._buf[:total])
             try:

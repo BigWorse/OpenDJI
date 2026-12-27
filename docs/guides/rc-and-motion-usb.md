@@ -22,9 +22,13 @@ $PY tools/controllers/rc_usb_probe.py raw 30 --out motion3.bin
 | RC Motion 3 (observed 2026-12-25) | `2ca3:1021` (same PID as RC 2; disambiguate by interfaces) | IF0 `ff/43/01` bulk EP `0x01` OUT / `0x81` IN, maxpkt 64; IF1 `ff/43/01` no endpoints; full speed 12 Mbps; `iProduct` `USB Composite Device`, `iSerial` `123456789FEDCBA` | No response to DUML `0x0A -> 0x0D` probes `00/00`, `00/01`, `00/09`, `00/42`, `00/0B`; `listen` 5 s = 0 frames — use `raw`/`usbmon` |
 | Goggles (stock) | `2ca3:0020` | RNDIS + mass storage + DUML + ACM when rooted | DUML to `0x1C`/`0xBC` |
 
-`duml` sends from `0x0A` (PC) to `0x0D` (RC). A single `0x01` byte back is the
-"not authorised" answer, not a failure — the interface still answers, which is
-what `dji-rc-joystick` exploits to read sticks without root.
+`duml` sends from `0x0A` (PC) to `0x0D` (RC). It only sends the read-only
+allowlist (`00/00`, `00/01`, `00/09`, `00/42`); `00/0B` is
+`uav_general_set_reboot_device` / "Reboot Chip" and is **refused** (the old
+"date/time" label in historical logs was wrong; never send it as a probe). A
+single `0x01` byte back is the "not authorised" answer, not a failure — the
+interface still answers, which is what `dji-rc-joystick` exploits to read
+sticks without root.
 
 ## Motion 3
 
@@ -32,9 +36,10 @@ Observed on 2026-12-25 (Motion 3 powered and linked to N3): `2ca3:1021`,
 `iProduct: USB Composite Device`, `iSerial: 123456789FEDCBA`, `bcdDevice
 0x0404`, full speed 12 Mbps, two `ff/43/01` interfaces — IF0 with bulk
 `0x01`/`0x81` maxpkt 64, IF1 with no endpoints. Unlike RC 2 there is no
-MTP/ADB interface. `rc_usb_probe.py --pid 0x1021 duml` sent the standard
-`0x0A -> 0x0D` probes (`00/00`, `00/01`, `00/09`, `00/42`, `00/0B`) and got no
-response; `listen 5` saw 0 frames. **Public protocol notes** (see
+MTP/ADB interface. An earlier `rc_usb_probe.py --pid 0x1021 duml` run sent the
+`0x0A -> 0x0D` probes (`00/00`, `00/01`, `00/09`, `00/42`, and a historical
+`00/0B` now classified as forbidden reboot) and got no response; `listen 5`
+saw 0 frames. Do not repeat `00/0B`; the current tool refuses it. **Public protocol notes** (see
 [`findings/protocol/controller-gfsk-public-refs.md`](../../findings/protocol/controller-gfsk-public-refs.md))
 show Motion 3 is instead addressed as DUML target **`0x06`** with heartbeats
 `00/81`/`00/82` (containing `rc3221`) and the stick set: `06/F5` (status +

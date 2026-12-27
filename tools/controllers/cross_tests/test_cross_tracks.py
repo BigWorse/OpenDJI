@@ -9,10 +9,15 @@ bytes, safety gates, watchdogs, 13-byte RC3 frames and UI-vs-radio boundaries.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
+import os
 import pathlib
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve()
 CONTROLLERS = HERE.parents[1]
@@ -28,9 +33,10 @@ for _p in (
 
 import rc_spoof_sim as ui_sim  # noqa: E402
 import rc3_bridge  # noqa: E402
-from duml.frame import Frame, decode, encode  # noqa: E402
+from duml.frame import Frame, crc8, decode, encode  # noqa: E402
 from rcn3_host import (  # noqa: E402
     StreamDecoder,
+    UnsafeReplayPathError,
     VirtualJoystick,
     apply_message_to_joystick,
     build_poll,
@@ -39,7 +45,9 @@ from rcn3_host import (  # noqa: E402
     build_rc_status_poll,
     build_simulator_mode_frame,
     decode_bytes as host_decode_bytes,
+    replay_file,
 )
+from rcn3_host import cli as host_cli  # noqa: E402
 from rcn3_host import polls as host_polls  # noqa: E402
 from rcn3_idle import core as idle_core  # noqa: E402
 from rcn3_mobile import (  # noqa: E402
@@ -63,6 +71,25 @@ def _live_wire() -> bytes:
         if body:
             lines.append(bytes.fromhex(body))
     return b"".join(lines)
+
+
+def _load_script_module(path: pathlib.Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _false_header(total: int, *, valid_crc8: bool) -> bytes:
+    hdr = bytearray([
+        0x55,
+        total & 0xFF,
+        ((total >> 8) & 0x03) | (1 << 2),
+        0x00,
+    ])
+    hdr[3] = crc8(bytes(hdr[:3])) if valid_crc8 else (crc8(bytes(hdr[:3])) ^ 0x01)
+    return bytes(hdr)
 
 
 class LiveWireParityTests(unittest.TestCase):
@@ -252,6 +279,18 @@ class PollAndSafetyGateTests(unittest.TestCase):
         cls, _ = idle_core.classify_tx_frame(parsed)
         self.assertEqual(cls, "forbidden_owner_gated")
 
+    def test_rc_usb_probe_never_sends_forbidden_00_0b(self):
+        probe = _load_script_module(
+            CONTROLLERS / "rc_usb_probe.py", "_cross_rc_usb_probe"
+        )
+        self.assertIn((0x00, 0x0B), probe.FORBIDDEN_ROUTES)
+        self.assertNotIn(
+            (0x00, 0x0B),
+            [(cs, ci) for _label, cs, ci, _payload in probe.DEFAULT_PROBES],
+        )
+        with self.assertRaises(PermissionError):
+            probe.send_frame(object(), 0, 0x0D, 0x00, 0x0B, b"")
+
     def test_radio_model_does_not_claim_any_track_proves_radio(self):
         self.assertIn("DO NOT ATTEMPT", radio_model.radio_spoof_recommendation())
         coverage = radio_model.track_radio_condition_coverage()
@@ -299,6 +338,55 @@ class ResyncAndDecoderTests(unittest.TestCase):
         # The malformed prefix is recorded as unknown/malformed rather than TX.
         self.assertEqual(idle.tx_total, 0)
 
+    def test_false_sync_valid_crc8_long_length_recovers_on_all_decoders(self):
+        valid = encode(
+            Frame(0x06, 0x0A, 1, 0x20, 0x06, 0x1E, b"\x28\x0a\x00\x00\x64\x01")
+        )
+        for total in (38, 100, 1023):
+            stream = _false_header(total, valid_crc8=True) + valid
+
+            host_decoder = StreamDecoder()
+            msgs = host_decoder.feed(stream)
+            self.assertEqual([m.route for m in msgs], [(6, 0x1E)], total)
+            self.assertEqual(host_decoder.finish(), b"", total)
+
+            # Byte-by-byte feed exercises buffering/scan-ahead while growing.
+            host_byte = StreamDecoder()
+            msgs_byte = []
+            for b in stream:
+                msgs_byte.extend(host_byte.feed(bytes([b])))
+            self.assertEqual([m.route for m in msgs_byte], [(6, 0x1E)], total)
+            self.assertEqual(host_byte.finish(), b"", total)
+
+            mobile = RcN3Decoder()
+            events = mobile.feed(stream)
+            self.assertEqual(len(events), 1, total)
+            self.assertEqual(bytes(events[0].payload), b"\x28\x0a\x00\x00\x64\x01")
+
+            idle = idle_core.analyze_replay_bytes(stream, source="false-sync")
+            self.assertTrue(idle.ok, total)
+            self.assertEqual(idle.frames_total, 1, total)
+            self.assertEqual(idle.status_push_count, 1, total)
+            self.assertEqual(idle.malformed_frames, 0, total)
+            self.assertGreaterEqual(idle.parse_info.get("resync_skips", 0), 1)
+
+            inc = idle_core.IncrementalDUMLDecoder()
+            frames, malformed = inc.feed(stream)
+            self.assertEqual(len(frames), 1, total)
+            self.assertEqual(malformed, 0, total)
+            self.assertGreaterEqual(inc.resync_skips, 1)
+
+    def test_false_sync_bogus_crc8_recovers_on_all_decoders(self):
+        valid = encode(Frame(0x06, 0x0A, 1, 0x20, 0x06, 0x1E, b"\x28\x0a\x00\x00\x64\x01"))
+        stream = _false_header(100, valid_crc8=False) + valid
+        host_msgs, _, trailing = host_decode_bytes(stream)
+        self.assertEqual([m.route for m in host_msgs], [(6, 0x1E)])
+        self.assertEqual(trailing, b"")
+        self.assertEqual(len(RcN3Decoder().feed(stream)), 1)
+        idle = idle_core.analyze_replay_bytes(stream, source="bad-crc")
+        self.assertEqual(idle.frames_total, 1)
+        self.assertEqual(idle.status_push_count, 1)
+
     def test_live_reply_and_push_classification(self):
         decoder = StreamDecoder()
         reply = encode(Frame(0x0E, 0x2A, 1, 0x80, 0x06, 0x01, b"\x00" * 25))
@@ -317,12 +405,62 @@ class WatchdogParityTests(unittest.TestCase):
         joystick = VirtualJoystick(timeout=0.25, clock=lambda: now[0])
         active = joystick.update({"left_y": 1.0}, timestamp=0.0)
         self.assertFalse(active.neutral)
-        self.assertTrue(joystick.tick(0.10).neutral is False)
+        self.assertFalse(joystick.tick(0.10).neutral)
         timed_out = joystick.tick(0.25)
         self.assertTrue(timed_out.neutral)
         self.assertTrue(timed_out.timed_out)
         # Latched neutral until fresh update.
         self.assertTrue(joystick.tick(0.30).neutral)
+
+    def test_host_and_rc3_watchdog_reject_nonfinite_and_backwards_time(self):
+        for bad in (float("inf"), float("nan"), True):
+            with self.assertRaises(ValueError):
+                VirtualJoystick(timeout=bad)
+        joystick = VirtualJoystick(timeout=0.25)
+        joystick.update({"left_y": 1.0}, timestamp=1.0)
+        with self.assertRaises(ValueError):
+            joystick.tick(float("nan"))
+        with self.assertRaises(ValueError):
+            joystick.update({"left_y": 1.0}, timestamp=0.5)  # backwards
+        stale = joystick.tick(0.5)
+        self.assertTrue(stale.neutral)
+        self.assertFalse(joystick.has_input)
+
+        for bad in (float("inf"), float("nan"), True):
+            with self.assertRaises(ValueError):
+                rc3_bridge.VirtualGamepad(watchdog_timeout_s=bad)
+        gamepad = rc3_bridge.VirtualGamepad(watchdog_timeout_s=0.25)
+        with self.assertRaises(ValueError):
+            gamepad.start(float("nan"))
+        with self.assertRaises(ValueError):
+            gamepad.start(float("inf"))
+        gamepad.start(0.0)
+        with self.assertRaises(ValueError):
+            gamepad.tick(float("nan"))
+        with self.assertRaises(ValueError):
+            gamepad.tick(-0.5)  # backwards
+
+    def test_exact_timeout_boundary_documented_difference(self):
+        # Host/RC3 use >= (neutral at exact timeout); mobile uses <= (still
+        # valid at exact timeout; neutral strictly after).  Documented in
+        # cross_tests/README.md; each track stays internally consistent.
+        joystick = VirtualJoystick(timeout=0.25)
+        joystick.update({"left_y": 1.0}, timestamp=0.0)
+        self.assertTrue(joystick.tick(0.25).neutral)
+
+        fixtures = json.loads(MOBILE_FIXTURES.read_text(encoding="utf-8"))["frames"]
+        moved = bytes.fromhex(fixtures["public_06_01_38_moved"]["wire_hex"])
+        sim = MobileBridgeSimulator(HidMapper(allow_public_claim=True, watchdog_s=0.25))
+        sim.feed(moved, 0.0)
+        self.assertFalse(sim.tick(0.25).neutral)
+        self.assertTrue(sim.tick(0.250001).neutral)
+
+        gamepad = rc3_bridge.VirtualGamepad(watchdog_timeout_s=0.25)
+        gamepad.start(0.0)
+        moved_rc3 = rc3_bridge.encode_stick_payload([1684, 364, 1024, 1024, 1024], mode=3)
+        gamepad.feed_stick_bytes(moved_rc3, 0.10)
+        self.assertIsNotNone(gamepad.tick(0.36))
+        self.assertTrue(gamepad.neutral_latched)
 
     def test_mobile_mapper_forces_neutral_and_handles_backwards_clock(self):
         fixtures = json.loads(MOBILE_FIXTURES.read_text(encoding="utf-8"))["frames"]
@@ -442,6 +580,11 @@ class CrossProtocolParityTests(unittest.TestCase):
         special = ui_sim.SpecialManagerSim(pm.get_rc_type, pm.is_rc_type_valid)
         radio = ui_sim.RadioAirRelaySim()
         before = radio.snapshot()
+
+        def _boom(*_args, **_kwargs):
+            raise AssertionError("UI spoof must never call radio/air relay")
+
+        radio.real_air_command = _boom  # type: ignore[method-assign]
         layer = ui_sim.SpoofLayerSim(pm, link, gfsk, special, radio=radio)
         layer.flag_exists = True
         layer.tick(0, ui_sim.RcState(armed=1), link_ok=True)
@@ -482,6 +625,7 @@ class StaticSafetyScanTests(unittest.TestCase):
             CONTROLLERS / "rc3_bridge",
             CONTROLLERS / "rcn3_idle",
             CONTROLLERS / "rcn3_radio_model",
+            CONTROLLERS / "rc_spoof_offline",
         ]
         for package in packages:
             for path in self._production_python_files(package):
@@ -504,6 +648,56 @@ class StaticSafetyScanTests(unittest.TestCase):
                             f"{path}: imports {name}",
                         )
 
+    def test_replay_and_fixture_readers_reject_devices_and_fifos(self):
+        with mock.patch("builtins.open", side_effect=AssertionError("must not open")):
+            for bad in ("/dev/null", "/dev/zero", "/dev/tty", "/"):
+                with self.assertRaises(UnsafeReplayPathError, msg=str(bad)):
+                    replay_file(bad)
+            code, _out, err = self._run_cli_capture(
+                ["--replay", "/dev/null", "--dry-run", "--json"]
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("non-regular file", err)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            fifo = tmp / "fifo"
+            os.mkfifo(fifo)
+            link = tmp / "link"
+            link.symlink_to("/dev/null")
+            for bad in (fifo, link, tmp):
+                with self.assertRaises(UnsafeReplayPathError, msg=str(bad)):
+                    replay_file(bad)
+            with mock.patch("builtins.open", side_effect=AssertionError("must not open")):
+                with self.assertRaises(UnsafeReplayPathError):
+                    replay_file(fifo)
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(CONTROLLERS / "rcn3_mobile" / "simulate.py"),
+                "--fixtures",
+                "/dev/null",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("non-regular file", proc.stderr)
+
+    @staticmethod
+    def _run_cli_capture(argv):
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = host_cli.run(argv)
+        return code, out.getvalue(), err.getvalue()
+
     def test_docs_and_test_outputs_exist(self):
         expected = [
             CONTROLLERS / "rcn3_host" / "README.md",
@@ -518,6 +712,44 @@ class StaticSafetyScanTests(unittest.TestCase):
         for path in expected:
             self.assertTrue(path.is_file(), path)
             self.assertGreater(path.stat().st_size, 200, path)
+        outputs = [
+            CONTROLLERS / "rcn3_host" / "test-output.txt",
+            CONTROLLERS / "rcn3_mobile" / "TEST_RESULTS.txt",
+            CONTROLLERS / "rc3_bridge" / "tests" / "test-output.txt",
+            CONTROLLERS / "rcn3_radio_model" / "test-output.txt",
+            CONTROLLERS / "rcn3_idle" / "test-results.txt",
+            CONTROLLERS / "rc_spoof_offline" / "test-output.txt",
+            CONTROLLERS / "cross_tests" / "test-output.txt",
+        ]
+        for path in outputs:
+            self.assertTrue(path.is_file(), path)
+            text = path.read_text(encoding="utf-8")
+            if path.parent.name == "cross_tests":
+                # This suite may itself be redirected into this file; only
+                # require non-empty output here to avoid a read/write race.
+                self.assertGreater(len(text), 0, str(path))
+                continue
+            self.assertRegex(
+                text, r"\b(OK|test_rc_core: OK|Ran \d+ tests?|passed|PASS)",
+                str(path),
+            )
+
+    def test_ci_workflow_runs_new_controller_suites(self):
+        workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
+            encoding="utf-8"
+        )
+        for needle in (
+            "tools/controllers/rcn3_host/tests",
+            "tools/controllers/rcn3_mobile/tests",
+            "tools/controllers/rc3_bridge/tests",
+            "tools/controllers/rcn3_radio_model",
+            "tools/controllers/rcn3_idle/tests",
+            "tools/controllers/cross_tests",
+            "tools/controllers/rc_spoof_offline/run_tests.sh",
+            "mods/mods/neo2-rc-spoof/test_host.sh",
+            "make -C mods check-host",
+        ):
+            self.assertIn(needle, workflow)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ with the neutral and timed-out flags set.
 
 from __future__ import annotations
 
+import math
 import struct
 import time
 from dataclasses import dataclass
@@ -114,9 +115,13 @@ class VirtualJoystick:
         timeout: float = 0.5,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        if timeout <= 0:
-            raise ValueError("timeout must be > 0 seconds")
-        self.timeout = float(timeout)
+        try:
+            timeout_f = float(timeout)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("timeout must be a finite positive number") from exc
+        if isinstance(timeout, bool) or not math.isfinite(timeout_f) or timeout_f <= 0:
+            raise ValueError("timeout must be a finite positive number")
+        self.timeout = timeout_f
         self._clock = clock
         self._axes: dict[str, float] = neutral_axes()
         self._buttons = 0
@@ -141,7 +146,14 @@ class VirtualJoystick:
         mode: int = 0,
         timestamp: float | None = None,
     ) -> HIDReport:
-        now = self._clock() if timestamp is None else float(timestamp)
+        try:
+            now = float(self._clock() if timestamp is None else timestamp)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("timestamp must be a finite number") from exc
+        if not math.isfinite(now):
+            raise ValueError("timestamp must be a finite number")
+        if self._last_update is not None and now < self._last_update:
+            raise ValueError("timestamps must be monotonic non-decreasing")
         new_axes = neutral_axes()
         if axes:
             for name, value in axes.items():
@@ -179,9 +191,24 @@ class VirtualJoystick:
 
     def tick(self, now: float | None = None) -> HIDReport:
         """Return current report, forcing neutral after the watchdog timeout."""
-        t = self._clock() if now is None else float(now)
+        try:
+            t = float(self._clock() if now is None else now)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("timestamp must be a finite number") from exc
+        if not math.isfinite(t):
+            raise ValueError("timestamp must be a finite number")
         if self._last_update is None:
             report = self._neutral_report(t, no_input=True)
+            self._last_report = report
+            return report
+        if t < self._last_update:
+            # Backwards clock step: never treat old state as fresh.  Clear the
+            # timestamp so a new monotonic update is required to recover.
+            self._axes = neutral_axes()
+            self._buttons = 0
+            self._mode = 0
+            self._last_update = None
+            report = self._neutral_report(t)
             self._last_report = report
             return report
         if (t - self._last_update) >= self.timeout:

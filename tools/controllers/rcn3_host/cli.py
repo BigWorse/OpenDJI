@@ -19,7 +19,7 @@ from .polls import (
     build_rc_channels_poll,
     build_rc_detection_poll,
 )
-from .replay import replay_file
+from .replay import UnsafeReplayPathError, replay_file
 
 OWNER_GATE_WARNING = (
     "WARNING: OFFLINE/STATIC MODE ONLY. This tool never opens a serial port, "
@@ -103,7 +103,11 @@ def run(argv: list[str] | None = None) -> int:
     joystick = VirtualJoystick(timeout=args.timeout)
     steps: list[dict] = []
     if args.replay:
-        replay_result = replay_file(args.replay)
+        try:
+            replay_result = replay_file(args.replay)
+        except UnsafeReplayPathError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         t = 0.0
         for idx, message in enumerate(replay_result.messages):
             applied = apply_message_to_joystick(

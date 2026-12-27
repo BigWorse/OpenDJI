@@ -239,8 +239,9 @@ def _decode_buttons(frame: Frame) -> ButtonsFrame:
     n = len(p)
 
     if n == 45:
-        # LIVE: raw only.  Byte 19 varied 0x17/0x18 in our logs, but without
-        # a controlled button capture no field is assigned a meaning.
+        # LIVE: raw only.  Byte 11 varied 0xc7/0xc8 and byte 19 varied
+        # 0x17/0x18 independently in our logs (c7/17, c8/18, c7/18), but
+        # without a controlled button capture no field is assigned a meaning.
         return ButtonsFrame(
             frame=frame,
             fmt="live_45",

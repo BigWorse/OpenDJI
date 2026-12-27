@@ -14,6 +14,7 @@ last good state is held only until the watchdog timeout expires.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
@@ -50,11 +51,20 @@ class VirtualGamepad:
     stats: SimulatorStats = field(default_factory=SimulatorStats)
 
     def __post_init__(self) -> None:
+        try:
+            timeout = float(self.watchdog_timeout_s)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                "watchdog_timeout_s must be a finite positive number"
+            ) from exc
         if (
             isinstance(self.watchdog_timeout_s, bool)
-            or self.watchdog_timeout_s <= 0
+            or not math.isfinite(timeout)
+            or timeout <= 0
         ):
-            raise ValueError("watchdog_timeout_s must be positive")
+            raise ValueError(
+                "watchdog_timeout_s must be a finite positive number"
+            )
         if tuple(self.protocol_modes) != (PROTOCOL_MODE_RC171,):
             raise ValueError(
                 "VirtualGamepad RC3 bridge accepts only protocol mode 3 (rc171); "
@@ -87,15 +97,21 @@ class VirtualGamepad:
     def _note_time(self, now: float) -> None:
         if isinstance(now, bool) or not isinstance(now, (int, float)):
             raise ValueError("timestamp must be a number")
-        if self._last_time is not None and now < self._last_time:
+        now_f = float(now)
+        if not math.isfinite(now_f):
+            raise ValueError("timestamp must be finite")
+        if self._last_time is not None and now_f < self._last_time:
             raise ValueError("timestamps must be monotonic non-decreasing")
-        self._last_time = float(now)
+        self._last_time = now_f
 
     def start(self, now: float) -> Rc3HidReport:
         """Reset state/stats and emit the initial fail-safe neutral report."""
         if isinstance(now, bool) or not isinstance(now, (int, float)):
             raise ValueError("timestamp must be a number")
-        self._last_time = float(now)
+        now_f = float(now)
+        if not math.isfinite(now_f):
+            raise ValueError("timestamp must be finite")
+        self._last_time = now_f
         self._last_stick_time = float(now)
         self._neutral_latched = False
         self.stats = replace(SimulatorStats())

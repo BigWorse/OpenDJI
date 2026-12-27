@@ -2,7 +2,7 @@
 
 **Datum:** 2026-12-27 (uppdaterad efter adversarial review)  
 **Spår:** Track 6 — RC-N3 inaktivitets-beepp/mute (offline/statiskt)  
-**Branch/worktree:** `track/rcn3-idle-beep` (baserad på `prep/o4-final`, worktree `/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/rcn3-idle-beep`)  
+**Branch:** `track/rcn3-idle-beep` mergad in i `prep/o4-final` (historisk worktree `/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/rcn3-idle-beep`)  
 **Status:** offline/statisk. Kontrollern är avstängd och urkopplad. Inga hårdvaruoperationer, ingen USB/ADB/serial/pyusb-öppning, inga skrivningar mot RC-N3/G2/G3/N3/O4 har gjorts i detta spår. Endast lästa lokala findings/loggar och offline-kod/tester i denna worktree.  
 **Etiketter:** `LIVE` = egen live-log från tidigare session (2026-12-25); `STATIC` = lokal statisk analys/kommandotabell; `PUBLIC/EXTERNAL` = publik manual/forum/artikel/teardown/FCC; `HYPOTHESIS` = inte verifierat för RC-N3.
 
@@ -72,7 +72,7 @@ Källa: https://dl.djicdn.com/downloads/neo/20250113/DJI_RC-N3_User_Manual_v1.2_
 
 ## 4. Levererat offline-verktyg och tester (post-review)
 
-### 4.1 Filer (worktree `track/rcn3-idle-beep`)
+### 4.1 Filer (merged i `prep/o4-final`, tidigare `track/rcn3-idle-beep`)
 
 - `tools/controllers/rcn3_idle/core.py` — policy, säker fil-läsning (`stat.S_ISREG` + storleksgräns; avvisar char/block/FIFO/katalog/symlink till sådana före `open`), DUML-logg/bytes-parser, tidsstämplad recorder/inkrementell decoder, `06/1e`-statuspush-mätning med poll-taggning, TX-audit (rutt + typ + src/dst + payload), tidsmodell och stoppvillkor. Ren stdlib + repots `tools/duml/duml/frame.py`; ingen serial/USB-import, ingen DUML-TX-/write-kodväg.
 - `tools/controllers/rcn3_idle/rcn3_idle_probe.py` — CLI: `--replay <log>`, `--dry-run`, `--json`, `--list-policy`, `--print-tier-a`, `--family-json`, `--synthetic-step`, `--elapsed-offset`, `--max-malformed`; guarded passiv logger: `--passive-serial <dev>` + `--yes-passive-readonly` + `--passive-log <fil>` (+ valfritt `--passive-events <fil>`), `--duration`.
@@ -215,7 +215,7 @@ Endast en åt gången, ingen retry-loop, inga payloads: `06/79`, `06/E5`, `00/B2
 
 ## 8. Källor och lokala referenser
 
-### Lokala (branch `track/rcn3-idle-beep`, read-only referenser)
+### Lokala (merged i `prep/o4-final`, tidigare branch `track/rcn3-idle-beep`, read-only referenser)
 
 - `findings/protocol/controller-gfsk-public-refs.md:494-535` — tidigare LIVE RC-N3 bottenport (`2ca3:1020 C5`, `rc151b rc ver.a`, `rc151`, Sparrow2 `0x0e`, kommandon); numera med korrigering att historisk `00/0b` var felmärkt och är förbjuden.
 - `findings/protocol/controller-gfsk-public-refs.md:60-61,315-365,417-420` — manualreferens, firmware/loader-gap, `IM*H`/RC2-varningar.

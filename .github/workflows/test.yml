@@ -55,6 +55,19 @@ jobs:
       - name: rescue tool host tests (offline)
         run: |
           python3 -m unittest discover -s tools/rescue -p 'test_*.py' -v
+      - name: controller/RC-N3 offline track tests
+        run: |
+          python3 -B -m unittest discover -s tools/controllers/rcn3_host/tests -p 'test_*.py' -v
+          python3 -B -m unittest discover -s tools/controllers/rcn3_mobile/tests -p 'test_*.py' -v
+          cc -std=c11 -Wall -Wextra -Werror -pedantic tools/controllers/rcn3_mobile/tests/hid_header_smoke.c -o /tmp/rcn3_hid_smoke && /tmp/rcn3_hid_smoke
+          cc -std=c11 -Wall -Wextra -Werror -pedantic tools/controllers/rcn3_mobile/tests/hid_header_probe.c -o /tmp/rcn3_hid_probe && /tmp/rcn3_hid_probe constants >/dev/null
+          python3 -B -m unittest discover -s tools/controllers/rc3_bridge/tests -p 'test_*.py' -v
+          python3 -B -m unittest discover -s tools/controllers/rcn3_radio_model -p 'test_*.py' -v
+          python3 -B -m unittest discover -s tools/controllers/rcn3_idle/tests -p 'test_*.py' -v
+          python3 -B -m unittest discover -s tools/controllers/cross_tests -p 'test_*.py' -v
+          sh tools/controllers/rc_spoof_offline/run_tests.sh
+          sh mods/mods/neo2-rc-spoof/test_host.sh
+          make -C mods check-host
       - name: N3 DMA layout checks
         run: |
           python3 -m pip install numpy

@@ -11,7 +11,9 @@ measurements.
 **No automatic hardware access and no TX/write code path.** Offline file
 readers accept ONLY bounded regular files (`stat.S_ISREG`); `/dev` character
 devices, FIFOs, directories and symlinks to such targets are rejected before
-`open`. No USB/pyusb/serial import. A guarded passive logger exists only behind
+`open`. Raw/incremental DUML parsers resynchronise past a false `0x55` with a
+valid CRC8 plus long claimed length when a complete valid frame follows
+(counted separately as a non-fatal `resync_skips`). No USB/pyusb/serial import. A guarded passive logger exists only behind
 ALL of `--passive-serial`, `--yes-passive-readonly` and `--passive-log`; it opens
 the port `O_RDONLY` and uses `os.read` only for device data. Host tty
 termios/raw-mode changes are saved and restored, and may cause USB control

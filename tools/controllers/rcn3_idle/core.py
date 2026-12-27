@@ -66,7 +66,15 @@ for _cand in (_HERE.parents[2] / "duml", _HERE.parents[1] / "duml"):
     if _cand.is_dir() and str(_cand) not in sys.path:
         sys.path.insert(0, str(_cand))
 
-from duml.frame import Frame, FrameError, NeedMoreData, decode, encode  # noqa: E402
+from duml.frame import (  # noqa: E402
+    HEADER_LEN,
+    Frame,
+    FrameError,
+    NeedMoreData,
+    crc8,
+    decode,
+    encode,
+)
 
 # ---------------------------------------------------------------------------
 # Safe offline file helpers (regular files only)
@@ -692,6 +700,29 @@ def parse_log_text(
     return records, parse_info
 
 
+def _scan_ahead_valid_frame(
+    data: bytes, start: int,
+) -> tuple[int, Frame, int] | None:
+    """Find a complete CRC-valid DUML frame at or after ``start``."""
+    pos = start
+    n = len(data)
+    while True:
+        pos = data.find(b"\x55", pos)
+        if pos < 0:
+            return None
+        if n - pos < HEADER_LEN:
+            return None
+        if crc8(data[pos:pos + 3]) != data[pos + 3]:
+            pos += 1
+            continue
+        try:
+            frame, used = decode(data[pos:])
+        except (NeedMoreData, FrameError):
+            pos += 1
+            continue
+        return pos, frame, used
+
+
 def parse_raw_duml_bytes(
     data: bytes,
     *,
@@ -702,6 +733,7 @@ def parse_raw_duml_bytes(
     records: list[ParsedRecord] = []
     malformed_details: list[dict[str, Any]] = []
     malformed = 0
+    resync_skips = 0
     offset = 0
     frame_index = 0
     n = len(data)
@@ -718,9 +750,30 @@ def parse_raw_duml_bytes(
             malformed_details.append(
                 {"offset": offset, "hex": data[offset:idx].hex(), "reason": "garbage before sync"}
             )
+        if n - idx >= HEADER_LEN and crc8(data[idx:idx + 3]) != data[idx + 3]:
+            malformed += 1
+            malformed_details.append(
+                {"offset": idx, "hex": data[idx:idx + 32].hex(), "reason": "header crc8 mismatch"}
+            )
+            offset = idx + 1
+            continue
         try:
             frame, used = decode(data[idx:])
         except NeedMoreData:
+            resync = _scan_ahead_valid_frame(data, idx + 1)
+            if resync is not None:
+                pos, _frame, _used = resync
+                resync_skips += 1
+                malformed_details.append(
+                    {
+                        "offset": idx,
+                        "hex": data[idx:min(idx + 32, pos)].hex(),
+                        "reason": "resync past false sync",
+                        "fatal": False,
+                    }
+                )
+                offset = pos
+                continue
             malformed += 1
             malformed_details.append(
                 {"offset": idx, "hex": data[idx:idx + 32].hex(), "reason": "incomplete frame"}
@@ -748,6 +801,7 @@ def parse_raw_duml_bytes(
 
     info = {
         "malformed_frames": malformed,
+        "resync_skips": resync_skips,
         "malformed_details": malformed_details,
         "explicit_timestamps": 0,
         "synthetic_timestamps": frame_index,
@@ -799,10 +853,17 @@ def format_wall_iso(ts: float) -> str:
 
 
 class IncrementalDUMLDecoder:
-    """Stateful byte-stream decoder returning (frames, malformed_count)."""
+    """Stateful byte-stream decoder returning (frames, malformed_count).
+
+    A false 0x55 with valid CRC8 and a long claimed length is resynchronised
+    past if a complete CRC-valid frame already exists later in the buffer;
+    that non-fatal skip is counted in ``resync_skips`` rather than as a fatal
+    malformed frame.
+    """
 
     def __init__(self) -> None:
         self.buf = bytearray()
+        self.resync_skips = 0
 
     def feed(self, chunk: bytes) -> tuple[list[Frame], int]:
         self.buf.extend(chunk)
@@ -817,9 +878,19 @@ class IncrementalDUMLDecoder:
             if idx > 0:
                 malformed += 1
                 del self.buf[:idx]
+            if len(self.buf) >= HEADER_LEN and crc8(bytes(self.buf[:3])) != self.buf[3]:
+                malformed += 1
+                del self.buf[0]
+                continue
             try:
                 frame, used = decode(bytes(self.buf))
             except NeedMoreData:
+                resync = _scan_ahead_valid_frame(bytes(self.buf), 1)
+                if resync is not None:
+                    pos, _frame, _used = resync
+                    self.resync_skips += 1
+                    del self.buf[:pos]
+                    continue
                 break
             except FrameError:
                 malformed += 1

@@ -5,8 +5,8 @@
 No hardware, USB, ADB, serial, RF, or vendor-device I/O was performed for this
 report. No radio transmission, pairing attempt, or firmware change is proposed
 as an immediate action.  
-**Branch/worktree:** `track/radio-spoof-feasibility` (base `prep/o4-final`),
-`/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/radio-spoof-feasibility`  
+**Branch:** `track/radio-spoof-feasibility` merged into `prep/o4-final`
+(historical track worktree: `/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/radio-spoof-feasibility`)  
 **Companion model/tests:** [`tools/controllers/rcn3_radio_model/`](../../tools/controllers/rcn3_radio_model/model.py)  
 **Revision note:** 2026-12-27 fixes from adversarial review
 `reviews/radio-spoof-review.md` (H1, H2, M1–M6, L1–L5).

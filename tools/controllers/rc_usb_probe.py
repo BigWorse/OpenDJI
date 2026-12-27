@@ -6,8 +6,11 @@ What it does, in increasing depth:
   --list      enumerate every DJI USB device (VID 2ca3) with its descriptor tree,
               interfaces and endpoints.  Safe, no I/O on the device.
   --duml      talk DUML to the controller on its vendor interface: handshake,
-              version, firmware version, activation, date/time.  Read-only
-              commands only; nothing here enters upgrade mode.
+              version, firmware version, activation.  Read-only allowlisted
+              commands only; nothing here enters upgrade mode.  ``00/0B`` is
+              NOT read-only: it is uav_general_set_reboot_device / "Reboot
+              Chip" and is refused here (historical "date/time" label was
+              wrong; do not repeat).
   --listen    decode every DUML frame the controller sends for N seconds
               (heartbeats, and 06/AE stick-state broadcasts if the model has them)
   --raw       dump the vendor interface to a file with a timestamp per read,
@@ -149,9 +152,31 @@ def open_device(pid: int | None, iface: int | None, timeout_ms: int):
 SEQ = [0]
 
 
+#: Routes that are NOT read-only probes and must never be sent by this tool.
+FORBIDDEN_ROUTES = {
+    (0x00, 0x0B): (
+        "uav_general_set_reboot_device / 'Reboot Chip' (historical "
+        "'date/time' label was wrong; owner-gated/forbidden)"
+    ),
+}
+
+#: Read-only DUML probes sent by ``duml`` (never contains FORBIDDEN_ROUTES).
+DEFAULT_PROBES = (
+    ("handshake", 0x00, 0x00, b""),
+    ("get version", 0x00, 0x01, b""),
+    ("get fw version", 0x00, 0x09, b""),
+    ("activation", 0x00, 0x42, b""),
+)
+
+
 def send_frame(dev, ep_out: int, receiver: int, cs: int, ci: int, payload: bytes = b"") -> bytes:
     if encode is None:
         sys.exit("DUML library missing (tools/duml)")
+    if (cs & 0xFF, ci & 0xFF) in FORBIDDEN_ROUTES:
+        raise PermissionError(
+            f"refusing forbidden DUML route {cs:02x}/{ci:02x}: "
+            f"{FORBIDDEN_ROUTES[(cs & 0xFF, ci & 0xFF)]}"
+        )
     SEQ[0] = (SEQ[0] + 1) & 0xFFFF
     fr = Frame(sender=0x0A, receiver=receiver, seq=SEQ[0], cmd_type=0x40,
                cmd_set=cs, cmd_id=ci, payload=payload)
@@ -196,14 +221,7 @@ def read_for(dev, ep_in: int, seconds: float, sink=None, quiet=False) -> list:
 def cmd_duml(args) -> int:
     dev, num, ep_out, ep_in = open_device(args.pid, args.iface, args.timeout)
     print(f"Device {dev.idVendor:04x}:{dev.idProduct:04x} {KNOWN.get(dev.idProduct, '')} IF{num}")
-    probes = [
-        ("handshake", 0x00, 0x00, b""),
-        ("get version", 0x00, 0x01, b""),
-        ("get fw version", 0x00, 0x09, b""),
-        ("activation", 0x00, 0x42, b""),
-        ("date/time", 0x00, 0x0B, b""),
-    ]
-    for label, cs, ci, payload in probes:
+    for label, cs, ci, payload in DEFAULT_PROBES:
         print(f"[{label}]")
         try:
             send_frame(dev, ep_out, args.target, cs, ci, payload)

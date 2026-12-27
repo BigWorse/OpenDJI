@@ -35,7 +35,7 @@ Källa: `/home/lenny/.opendji-safe/rc-n3-live-20261225/logs/01-probe.txt`, `02-s
 | Route | Längd | LIVE-observation | Parserbeteende |
 |---|---|---|---|
 | `06/01` | **25 B** | `00` + åtta 3-bytegrupper `00 00 04`; svar från `0x0e` även när `0x06` adresserats | `fmt="live_25"`, `axes=None`, rå payload + `candidate_12bit` (värde `>>8 & 0xfff` = 1024) märkt **HYPOTHESIS**. Publika 38 B-offsets appliceras **inte**. |
-| `06/27` | **45 B** | `0x06`/`0x0e` svar; byte 19 varierade `0x17`/`0x18`; inga kontrollerade knapptryckningar finns | `fmt="live_45"`, `mode=None`, `buttons=None`; rå payload bevaras. Publika 58 B-offsets (28/29) appliceras **inte**. |
+| `06/27` | **45 B** | `0x06`/`0x0e` svar; byte 11 varierade `0xc7`/`0xc8` och byte 19 `0x17`/`0x18` oberoende (`c7/17`, `c8/18`, `c7/18`); inga kontrollerade knapptryckningar finns | `fmt="live_45"`, `mode=None`, `buttons=None`; rå payload bevaras. Publika 58 B-offsets (28/29) appliceras **inte**. |
 | `06/1e` | **6 B push** | `06→0a`, seq `0x0001`, typ `0x20`, `280a00006401`, ca 1 Hz; query gav ingen annan statusreply | `fmt="live_6"`, `battery_percent=None`, kandidatfält `{voltage_mv: 2600, percent: 100, status: 1}` märkta **HYPOTHESIS**. Publika 19 B-battery-offset 15 appliceras **inte**. |
 
 **Fail-safe:** Ett LIVE-format utan verifierad mappning ger neutral HID-output (0-axlar/knappar) och flaggorna `AXES_UNMAPPED`/`BUTTONS_UNMAPPED` + timeoutflaggor. Den kan aldrig råka skicka gissade spakvärden. `candidate_12bit` och hypotetiska statusfält är endast metadata för offline-analys.
@@ -111,7 +111,7 @@ Andra längder ger `fmt="unknown_*"` med rå payload och varning. Icke-`0x06`-ra
 ### 5.1 Offline nu (inget hårdvarubehov)
 
 ```sh
-cd /home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/rcn3-mobile-bridge
+# from the repository root (merged on prep/o4-final)
 python3 -m unittest discover -s tools/controllers/rcn3_mobile/tests -v
 python3 tools/controllers/rcn3_mobile/simulate.py
 # vid behov regenerera fixtures (endast offline):
@@ -149,7 +149,7 @@ python3 tools/controllers/rcn3_mobile/fixtures/build_fixtures.py
 | Bottenport `2ca3:1020` C5 bcd 0404, IF0/1 `ff/43/01`, två CDC-ACM-par; `ttyACM0` aktiv, `ttyACM1` tyst | **LIVE** | logs/01-probe.txt, 02-sticks.txt; findings §6 |
 | `00/01` ger `rc151b rc ver.a` från `0x0e` och `rc151` från `0x06`; `09/2c` ger `Sparrow` | **LIVE** | logs/01-probe.txt |
 | `06/01` 25 B från `0x0e`: `00` + 8×(3 byte), idle `00 00 04` | **LIVE** | logs/01-probe.txt, 02-sticks.txt |
-| `06/27` 45 B från `0x06` (byte 19 `0x17`/`0x18`) | **LIVE** | logs/01-probe.txt, 02-sticks.txt |
+| `06/27` 45 B från `0x06` (byte 11 `0xc7`/`0xc8` och byte 19 `0x17`/`0x18`) | **LIVE** | logs/01-probe.txt, 02-sticks.txt |
 | `06/1e` 6 B push `280a00006401` `06→0a` typ `0x20` ~1 Hz; query gav samma push | **LIVE** | logs/01-probe.txt, 02-sticks.txt |
 | Topport `ff/f0/00` iAP + `ff/f0/01` LogicLink, 3 s passiv = 0 byte | **LIVE** | logs/03-top-passive.txt |
 | Inga writes/`06/24` i live-loggsessionen | **LIVE** | findings §6 |
@@ -159,7 +159,7 @@ python3 tools/controllers/rcn3_mobile/fixtures/build_fixtures.py
 | `06/24 01` är simulator/fast-input-mode som ger 38/58/19 B och ~86–89 Hz; `06/24 00` återställer | **PUBLIC_CLAIM** (mekanismen) / **HYPOTHESIS** för vår firmware | publik kod + roadmap H1; ej testat volatilt av oss, owner-gated T4 |
 | Publik desktop→ESP32 BLE-gamepad finns (“RCN3 by.GXO”) | **PUBLIC_CLAIM** | gladiusxosmium; ingen publik direkt RC-N3→Android-system-HID-app hittad |
 | Live 25 B-grupperna `>>8 & 0xfff` = 1024 är centrumvärden | **HYPOTHESIS** | passerar våra tester som kandidat men styr aldrig HID |
-| Live 45 B-fält (inkl. byte 19 variation) är mode/knappar | **HYPOTHESIS/UNMAPPED** | kräver T2-korrelation |
+| Live 45 B-fält (inkl. byte 11/byte 19 variation) är mode/knappar | **HYPOTHESIS/UNMAPPED** | kräver T2-korrelation |
 | Live 6 B `0x0a28`=2600 mV, `0x64`=100 %, `0x01`=status | **HYPOTHESIS** | parser flaggar endast som kandidat |
 | `06/24 01` förklarar avvikelsen 25/45/6 B vs 38/58/19 B | **HYPOTHESIS** (stark) | roadmap §4.2; kan även bero på target/routing/firmware |
 | Android USB-host kan läsa samma DUML-ström | **HYPOTHESIS** | kräver on-device-test; offline-prototypen förbereder parsning |

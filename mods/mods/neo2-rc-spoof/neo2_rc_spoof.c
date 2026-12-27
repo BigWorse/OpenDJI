@@ -389,6 +389,9 @@ static void write_state_file(const rc_state_t *st)
 static void *worker(void *arg)
 {
     (void)arg;
+    /* LD_PRELOAD is inherited by child processes; only the main UI process
+     * may open Bumblebee evdev, write state/log or inject frames. */
+    if (!ui_process_ok()) return NULL;
     resolve_syms();
     rc_config_t cfg;
     rc_config_default(&cfg);
@@ -533,6 +536,9 @@ static void *worker(void *arg)
 static int mod_init(void)
 {
     if (g_run) return 0;
+    /* Do not start worker/thread in non-UI children that inherit LD_PRELOAD;
+     * interposed getters still forward to real symbols when spoof is inactive. */
+    if (!ui_process_ok()) return 0;
     resolve_syms();
     g_run = 1;
     g_thread_started = 0;

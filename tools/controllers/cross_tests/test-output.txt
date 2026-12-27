@@ -7,17 +7,24 @@ test_shared_probe_logs_are_identical_across_tracks (test_cross_tracks.LiveWirePa
 test_forbidden_routes_blocked_consistently (test_cross_tracks.PollAndSafetyGateTests.test_forbidden_routes_blocked_consistently) ... ok
 test_host_and_idle_tier_a_poll_frames_are_byte_identical (test_cross_tracks.PollAndSafetyGateTests.test_host_and_idle_tier_a_poll_frames_are_byte_identical) ... ok
 test_radio_model_does_not_claim_any_track_proves_radio (test_cross_tracks.PollAndSafetyGateTests.test_radio_model_does_not_claim_any_track_proves_radio) ... ok
+test_rc_usb_probe_never_sends_forbidden_00_0b (test_cross_tracks.PollAndSafetyGateTests.test_rc_usb_probe_never_sends_forbidden_00_0b) ... ok
 test_simulator_mode_is_owner_gated_and_rejected_by_idle_audit (test_cross_tracks.PollAndSafetyGateTests.test_simulator_mode_is_owner_gated_and_rejected_by_idle_audit) ... ok
+test_false_sync_bogus_crc8_recovers_on_all_decoders (test_cross_tracks.ResyncAndDecoderTests.test_false_sync_bogus_crc8_recovers_on_all_decoders) ... ok
 test_false_sync_then_valid_frame_recovers_on_all_decoders (test_cross_tracks.ResyncAndDecoderTests.test_false_sync_then_valid_frame_recovers_on_all_decoders) ... ok
+test_false_sync_valid_crc8_long_length_recovers_on_all_decoders (test_cross_tracks.ResyncAndDecoderTests.test_false_sync_valid_crc8_long_length_recovers_on_all_decoders) ... ok
 test_live_reply_and_push_classification (test_cross_tracks.ResyncAndDecoderTests.test_live_reply_and_push_classification) ... ok
+test_ci_workflow_runs_new_controller_suites (test_cross_tracks.StaticSafetyScanTests.test_ci_workflow_runs_new_controller_suites) ... ok
 test_docs_and_test_outputs_exist (test_cross_tracks.StaticSafetyScanTests.test_docs_and_test_outputs_exist) ... ok
 test_production_modules_do_not_import_hardware_modules (test_cross_tracks.StaticSafetyScanTests.test_production_modules_do_not_import_hardware_modules) ... ok
+test_replay_and_fixture_readers_reject_devices_and_fifos (test_cross_tracks.StaticSafetyScanTests.test_replay_and_fixture_readers_reject_devices_and_fifos) ... ok
+test_exact_timeout_boundary_documented_difference (test_cross_tracks.WatchdogParityTests.test_exact_timeout_boundary_documented_difference) ... ok
+test_host_and_rc3_watchdog_reject_nonfinite_and_backwards_time (test_cross_tracks.WatchdogParityTests.test_host_and_rc3_watchdog_reject_nonfinite_and_backwards_time) ... ok
 test_host_joystick_forces_neutral_on_timeout (test_cross_tracks.WatchdogParityTests.test_host_joystick_forces_neutral_on_timeout) ... ok
 test_mobile_default_rejects_public_claim_and_infinite_timeout (test_cross_tracks.WatchdogParityTests.test_mobile_default_rejects_public_claim_and_infinite_timeout) ... ok
 test_mobile_mapper_forces_neutral_and_handles_backwards_clock (test_cross_tracks.WatchdogParityTests.test_mobile_mapper_forces_neutral_and_handles_backwards_clock) ... ok
 test_rc3_bridge_watchdog_neutral_and_strict_mode_gate (test_cross_tracks.WatchdogParityTests.test_rc3_bridge_watchdog_neutral_and_strict_mode_gate) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.057s
+Ran 25 tests in 0.117s
 
 OK
