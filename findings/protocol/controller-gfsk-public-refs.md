@@ -502,7 +502,11 @@ is deliberately not reproduced. No ADB/root or `/vendor/ta` surface is exposed
 in this mode.
 
 - **Identity:** get-version to `0x0e` returned `rc151b rc ver.a`; to `0x06`
-  returned `rc151`. `00/00` handshake and `00/0b` date/time returned `00`.
+  returned `rc151`. `00/00` handshake and `00/0b` returned `00`.
+  **Correction (Track 6 review, 2026-12-27):** `00/0b` was mislabeled
+  "date/time" in the original log; local command tables identify `00/0b` as
+  `uav_general_set_reboot_device` / o-gs "Reboot Chip". It is **forbidden** in
+  the idle-beep track and must not be sent again.
 - **Sparrow2-side evidence:** read-only `09/2c` TM identity (`f05`) sent to
   `0x0e` returned a 28-byte payload containing ASCII `Sparrow`
   (`544d1a05140000000000958253706172726f77000000000000000000`), confirming
@@ -531,4 +535,6 @@ in this mode.
 - **Not sent:** `06/24 01` fast/simulator mode, any calibration/set command,
   any upgrade/reboot/loader (`00/07`/bootloader) request, or any writes. The
   session was left powered and unchanged; only host-side serial reads and
-  read-only DUML queries were performed.
+  read-only DUML queries were performed. **Historical correction:** the old
+  log did send `00/0b` under the wrong "date/time" label; do not repeat that
+  TX (see B1 correction above).

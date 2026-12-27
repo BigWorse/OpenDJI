@@ -4,24 +4,29 @@ Design rules for this module:
 
 * Pure stdlib + the repository's ``tools/duml/duml/frame.py`` codec.
 * No serial/USB/pyusb import, no automatic device access, no transmit path.
+* Offline file readers accept ONLY regular files (no char/block devices, FIFOs,
+  directories or symlinks to such targets) and bounded sizes.
 * All timing numbers derived from the RC-N1/RC-N2 family analogy (5 min alert,
   6 min auto-off) are labelled HYPOTHESIS for RC-N3. The RC-N3 manual does not
-  state exact minutes.
-* Host-side TX audit classifies every request found in a log. Any route in
-  :data:`FORBIDDEN_OWNER_GATED_WRITES` (or an unclassified TX route) triggers
-  a stop condition; the analysis never sends anything itself.
+  state exact minutes. Probabilities/windows use an arbitrary illustrative
+  sigma (30 s by default), not a calibrated measurement.
+* Host-side TX audit validates route + cmd_type + src/dst + payload. Any route
+  in :data:`FORBIDDEN_OWNER_GATED_WRITES`, owner-gated candidate, unknown route,
+  or unapproved TX shape triggers a stop condition. The analysis never sends
+  anything itself.
 
 Log formats accepted by :func:`analyze_replay_text`:
 
 1. The structured probe logs under ``logs/``::
 
+       [mono=12.345 wall=2026-12-27T12:00:12.345000+00:00] RX 06->0a seq=0x0001 t=0x20 0x06/0x1e [6B] 280a00006401
        PUSH 06->0a seq=0x0001 t=0x20 0x06/0x1e [6B] 280a00006401
-       RX 0e->2a seq=0x5000 t=0x80 0x00/0x01 [30B] 0000...
        TX 550d04332a0e00504000017db5 (2a->0e ...)
        === 06/01 dst=0xe src=0x2a 550d04332a0e0052400601dbd8 (2a->0e ...)
 
    Lines may optionally start with a timestamp such as ``[12.345]``,
-   ``@12.345``, ``t=12.345``, a bare ``12.345``, or an ISO timestamp.
+   ``[mono=12.345 wall=...]``, ``@12.345``, ``t=12.345``, a bare ``12.345``,
+   or an ISO timestamp.
 
 2. Bare raw DUML hex bytes (whitespace allowed), for example
    ``550d04332a0e...``.
@@ -32,6 +37,8 @@ Log formats accepted by :func:`analyze_replay_text`:
 
        EVENT beep
        EVENT auto-off
+       EVENT power-on
+       EVENT user-input
        EVENT usb-drop
        EVENT unexpected-beep
        EVENT malformed
@@ -45,18 +52,69 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import math
+import os
 import pathlib
 import re
+import stat
 import sys
+import time as _time
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 _HERE = pathlib.Path(__file__).resolve()
 for _cand in (_HERE.parents[2] / "duml", _HERE.parents[1] / "duml"):
     if _cand.is_dir() and str(_cand) not in sys.path:
         sys.path.insert(0, str(_cand))
 
-from duml.frame import Frame, FrameError, NeedMoreData, decode, decode_stream, encode  # noqa: E402
+from duml.frame import Frame, FrameError, NeedMoreData, decode, encode  # noqa: E402
+
+# ---------------------------------------------------------------------------
+# Safe offline file helpers (regular files only)
+# ---------------------------------------------------------------------------
+
+MAX_REPLAY_BYTES = 16 * 1024 * 1024
+MAX_CONFIG_BYTES = 64 * 1024
+
+
+class UnsafePathError(ValueError):
+    """Path is not a safe, bounded regular file for offline reading."""
+
+
+def _check_regular_file(path: str | pathlib.Path, max_bytes: int, label: str) -> pathlib.Path:
+    p = pathlib.Path(path)
+    try:
+        st = os.stat(p)
+    except OSError as exc:
+        raise UnsafePathError(f"{label}: cannot stat {p}: {exc}") from exc
+    if not stat.S_ISREG(st.st_mode):
+        raise UnsafePathError(
+            f"{label}: refusing non-regular file (mode={oct(st.st_mode)}): {p}"
+        )
+    if st.st_size > max_bytes:
+        raise UnsafePathError(
+            f"{label}: file too large ({st.st_size} > {max_bytes} bytes): {p}"
+        )
+    return p
+
+
+def read_regular_file_bytes(path: str | pathlib.Path, *, max_bytes: int = MAX_REPLAY_BYTES,
+                            label: str = "replay") -> bytes:
+    p = _check_regular_file(path, max_bytes, label)
+    with open(p, "rb") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise UnsafePathError(f"{label}: file grew beyond {max_bytes} bytes: {p}")
+    return data
+
+
+def read_regular_file_text(path: str | pathlib.Path, *, max_bytes: int = MAX_CONFIG_BYTES,
+                           label: str = "config") -> str:
+    data = read_regular_file_bytes(path, max_bytes=max_bytes, label=label)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise UnsafePathError(f"{label}: not valid UTF-8 text: {exc}") from exc
+
 
 # ---------------------------------------------------------------------------
 # Policy tables (STATIC / LIVE-verified read-only surface)
@@ -67,57 +125,107 @@ from duml.frame import Frame, FrameError, NeedMoreData, decode, decode_stream, e
 #: findings/protocol/controller-gfsk-public-refs.md section 6).
 SAFE_READ_ONLY_TIER_A: dict[tuple[int, int], str] = {
     (0x00, 0x01): "get-version (read-only; expected 30 B from 0x0e/0x06)",
-    (0x09, 0x2c): "TM identity field query (read-only; expected 28 B/12 B from 0x0e)",
+    (0x09, 0x2C): "TM identity field query (read-only; expected 28 B/12 B from 0x0e)",
     (0x06, 0x01): "stick/status query (read-only; expected 25 B from 0x0e on this firmware)",
     (0x06, 0x27): "detection/buttons query (read-only; expected 45 B from 0x06/0x0e)",
-    (0x06, 0x1e): "status query / passive 06/1e push (expected 6 B 280a00006401)",
+    (0x06, 0x1E): "status query; passive 06/1e status push observed (HYPOTHESIS as idle proxy)",
+}
+
+TIER_A_ALLOWED_PAYLOADS: dict[tuple[int, int], frozenset[bytes]] = {
+    (0x00, 0x01): frozenset({b""}),
+    (0x09, 0x2C): frozenset(
+        {bytes.fromhex("544d190500000000"), bytes.fromhex("544d190600000000")}
+    ),
+    (0x06, 0x01): frozenset({b""}),
+    (0x06, 0x27): frozenset({b""}),
+    (0x06, 0x1E): frozenset({b""}),
+}
+
+TIER_A_ALLOWED_DST: dict[tuple[int, int], frozenset[int]] = {
+    (0x00, 0x01): frozenset({0x06, 0x0E}),
+    (0x09, 0x2C): frozenset({0x0E}),
+    (0x06, 0x01): frozenset({0x06, 0x0E}),
+    (0x06, 0x27): frozenset({0x06, 0x0E}),
+    (0x06, 0x1E): frozenset({0x06, 0x0E}),
 }
 
 #: Older live-log read-only queries that were exercised in the same proven
 #: session but are NOT part of the minimal Tier A set. Replay accepts them as
-#: observed read-only for audit purposes, while new live tests should stick to
-#: SAFE_READ_ONLY_TIER_A.
+#: observed legacy read-only for audit purposes only if their frame shape
+#: matches the live transcript exactly.
 OBSERVED_LIVE_READ_ONLY_EXTRA: dict[tuple[int, int], str] = {
-    (0x00, 0x00): "handshake 00/00 (live read-only in logs/01-probe.txt)",
-    (0x00, 0x0B): "date/time 00/0b (live read-only in logs/01-probe.txt)",
-    (0x09, 0x45): "channel/NF query 09/45 (live read-only in logs/01-probe.txt)",
-    (0x09, 0xA4): "link flag query 09/a4 (live read-only in logs/01-probe.txt)",
-    (0x09, 0x55): "cp state query 09/55 payload 0002 (live read-only in logs/01-probe.txt)",
+    (0x00, 0x00): "handshake 00/00 (live read-only in historical 01-probe log)",
+    (0x09, 0x45): "channel/NF query 09/45 (live read-only in historical 01-probe log)",
+    (0x09, 0xA4): "link flag query 09/a4 (live read-only in historical 01-probe log)",
+    (0x09, 0x55): "cp state query 09/55 payload 0002 (live read-only in historical 01-probe log)",
 }
 
+OBSERVED_EXTRA_ALLOWED_PAYLOADS: dict[tuple[int, int], frozenset[bytes]] = {
+    (0x00, 0x00): frozenset({b""}),
+    (0x09, 0x45): frozenset({b""}),
+    (0x09, 0xA4): frozenset({b""}),
+    (0x09, 0x55): frozenset({bytes.fromhex("0002")}),
+}
+
+OBSERVED_EXTRA_ALLOWED_DST: dict[tuple[int, int], frozenset[int]] = {
+    (0x00, 0x00): frozenset({0x0E}),
+    (0x09, 0x45): frozenset({0x0E}),
+    (0x09, 0xA4): frozenset({0x0E}),
+    (0x09, 0x55): frozenset({0x0E}),
+}
+
+ALLOWED_TX_CMD_TYPES = frozenset({0x40})
+ALLOWED_TX_SENDERS = frozenset({0x2A, 0x0A})
+
 #: Routes that must NOT be transmitted in this track. They are either writes,
-#: unknown-payload "push/play/sleep" commands, or owner-gated experiments that
-#: are unverified on RC-N3. Any TX frame on these routes is a stop condition.
+#: unknown-payload "push/play/sleep" commands, loader/reboot/pairing commands,
+#: or owner-gated experiments that are unverified on RC-N3. Any TX frame on
+#: these routes is a stop condition.
 FORBIDDEN_OWNER_GATED_WRITES: dict[tuple[int, int], str] = {
+    (0x00, 0x0B): "uav_general_set_reboot_device / o-gs 'Reboot Chip' - FORBIDDEN; historical 01-probe TX was mislabeled date/time",
     (0x06, 0xF7): "RC Push Buzzer To MCU - o-gs name only, no payload/schema; owner-gated/unverified",
     (0x00, 0x5A): "Play Sound - o-gs name only, no payload/schema; owner-gated/unverified",
     (0x00, 0x45): "Sleep Control - o-gs name only, no payload/schema; owner-gated/unverified",
     (0x06, 0x48): "uav_rc_param - generic RC param, unknown schema/write; owner-gated/unverified",
     (0x06, 0x24): "simulator/fast input mode write (T4) - owner-gated/unverified on this firmware",
     (0x00, 0x8D): "sleep negotiate - owner-gated/unverified; do not send",
-    (0x06, 0x03): "RC calibration/control - write; forbidden in idle-beep track",
+    (0x06, 0x03): "uav_rc_calibrate_channels - calibration/control write; forbidden",
     (0x06, 0x77): "keepalive (FreeFCC-USB) - not Tier A; owner-gated/unverified",
     (0x00, 0x07): "loader/OTA/reboot range 00/07..00/0c - forbidden",
     (0x00, 0x08): "loader/OTA/reboot range 00/07..00/0c - forbidden",
     (0x00, 0x09): "loader/OTA/reboot range 00/07..00/0c - forbidden",
     (0x00, 0x0A): "loader/OTA/reboot range 00/07..00/0c - forbidden",
     (0x00, 0x0C): "loader/OTA/reboot range 00/07..00/0c - forbidden",
+    (0x00, 0x0F): "Upgrade Self Request - loader/upgrade; forbidden",
+    (0x00, 0x44): "uav_general_set_temperature_test_set - test/write; forbidden",
+    (0x00, 0x72): "uav_general_set_upgrade_notification - upgrade; forbidden",
+    (0x00, 0x96): "uav_general_get_enter_force_upgrade - force upgrade; forbidden",
+    (0x00, 0xA5): "uav_general_get_switch_upgrade_bin - upgrade; forbidden",
+    (0x00, 0xDE): "uav_general_DEVICE_RESET - reset; forbidden",
+    (0x00, 0xF4): "uav_general_start_test - test/write; forbidden",
+    (0x06, 0x06): "uav_rc_set_machine_mode - write; forbidden",
+    (0x06, 0x19): "uav_rc_set_controller_mode - write; forbidden",
+    (0x06, 0x2D): "uav_rc_set_customized_btn_function - write; forbidden",
+    (0x06, 0x2F): "uav_rc_pair_frequency - pairing; owner-gated/forbidden",
+    (0x06, 0x3A): "uav_rc_set_usb_mode_2014rc - USB composition/mode write; forbidden",
+    (0x06, 0x3D): "uav_rc_mutil_device_pair_t20 - pairing; owner-gated/forbidden",
+    (0x06, 0x46): "uav_rc_mutil_device_select_target_aircraft - pairing/target write; forbidden",
+    (0x06, 0x54): "uav_rc_set_unit_language - write; forbidden",
+    (0x06, 0x59): "uav_rc_set_set_pts_channel - write; forbidden",
+    (0x06, 0x72): "uav_rc_set_stick_value_lock - write; forbidden",
+    (0x06, 0x8D): "uav_rc_set_self_def_key_list - write; forbidden",
+    (0x06, 0xF1): "uav_rc_set_app_to_pc_control - write; forbidden",
 }
 
-# Note: 00/0b is in the 00/07..00/0c loader-range warning in the roadmap, but
-# our live log shows 00/0b to 0x0e as a date/time read query in the already
-# proven read-only session. It is therefore accepted as observed legacy
-# read-only for replay audit, is NOT in Tier A, and should not be used for new
-# sends without a fresh owner review. Other 00/07..00/0c routes stay forbidden.
-
 #: Owner-gated read-only GET candidates mentioned in the track report. These
-#: are NOT Tier A and are never sent by this tool.
+#: are NOT Tier A and are never sent by this tool. Any TX on them in a replay
+#: is treated as unapproved/stop.
 OWNER_GATED_READ_ONLY_CANDIDATES: dict[tuple[int, int], str] = {
     (0x06, 0x79): "uav_rc_get_get_rc_firmware_info - owner-gated T5.2 candidate",
     (0x06, 0xE5): "uav_rc_get_custom_setting_support_info - owner-gated T5.2 candidate",
     (0x00, 0xB2): "uav_general_get_low_power_action - owner-gated T5.2 candidate",
     (0x00, 0x4F): "uav_general_get_get_version_config - owner-gated T5.2 candidate",
-    (0x06, 0x38): "RC calibration value get (other models) - owner-gated T3 candidate",
+    (0x06, 0x38): "RC calibration value get (other models, only after T2) - owner-gated T3 candidate",
 }
 
 #: Stop-condition event markers. Expected idle observations (beep, auto-off)
@@ -136,12 +244,14 @@ STOP_EVENT_NAMES = {
     "error",
 }
 OBSERVED_IDLE_EVENT_NAMES = {"beep", "beep-start", "beep-stop", "alarm", "auto-off", "power-off"}
+ANCHOR_EVENT_NAMES = {"power-on", "user-input", "last-input", "input"}
 
 PUSH_TYPES = {0x00, 0x20}  # frame.py says 0x00; our RC-N3 live 06/1e push logs t=0x20
 IDLE_PUSH_SET = 0x06
 IDLE_PUSH_ID = 0x1E
 IDLE_PUSH_SENDER = 0x06
 IDLE_PUSH_PAYLOAD = bytes.fromhex("280a00006401")
+POLL_RELATED_WINDOW_S = 3.0
 
 DEFAULT_ALERT_SECONDS = 300.0
 DEFAULT_AUTO_OFF_SECONDS = 360.0
@@ -167,6 +277,48 @@ def classify_route(cmd_set: int, cmd_id: int) -> str:
     return "unknown"
 
 
+def classify_tx_frame(frame: Frame) -> tuple[str, str]:
+    """Validate a host TX frame by route AND type/src/dst/payload.
+
+    Returns (classification, detail). Classification is one of
+    tier_a_read_only, observed_live_read_only, forbidden_owner_gated,
+    owner_gated_get_candidate, unapproved_tx, unknown.
+    """
+    key = (frame.cmd_set & 0xFF, frame.cmd_id & 0xFF)
+    cls = classify_route(*key)
+    if cls in ("tier_a_read_only", "observed_live_read_only"):
+        reasons: list[str] = []
+        ctype = frame.cmd_type & 0xFF
+        sender = frame.sender & 0xFF
+        receiver = frame.receiver & 0xFF
+        if ctype not in ALLOWED_TX_CMD_TYPES:
+            reasons.append(f"type={ctype:#04x}")
+        if sender not in ALLOWED_TX_SENDERS:
+            reasons.append(f"src={sender:#04x}")
+        allowed_dst = (
+            TIER_A_ALLOWED_DST[key]
+            if cls == "tier_a_read_only"
+            else OBSERVED_EXTRA_ALLOWED_DST[key]
+        )
+        if receiver not in allowed_dst:
+            reasons.append(f"dst={receiver:#04x}")
+        allowed_payloads = (
+            TIER_A_ALLOWED_PAYLOADS[key]
+            if cls == "tier_a_read_only"
+            else OBSERVED_EXTRA_ALLOWED_PAYLOADS[key]
+        )
+        if bytes(frame.payload) not in allowed_payloads:
+            reasons.append(f"payload={frame.payload.hex() or 'empty'}")
+        if reasons:
+            return "unapproved_tx", "; ".join(reasons)
+        return cls, ""
+    if cls == "forbidden_owner_gated":
+        return cls, FORBIDDEN_OWNER_GATED_WRITES[key]
+    if cls == "owner_gated_get_candidate":
+        return cls, OWNER_GATED_READ_ONLY_CANDIDATES[key]
+    return "unknown", "route not in any allowlist"
+
+
 def default_policy_report() -> dict[str, Any]:
     return {
         "allowed_read_only_tier_a": {
@@ -182,30 +334,37 @@ def default_policy_report() -> dict[str, Any]:
             route_key(cs, ci): desc for (cs, ci), desc in OWNER_GATED_READ_ONLY_CANDIDATES.items()
         },
         "notes": [
-            "This tool never opens a serial device unless --passive-serial and --yes-passive-readonly are both given.",
-            "Passive live mode is RX-only (os.open O_RDONLY + os.read); there is no TX/write code path.",
+            "Offline replay/family-json readers accept ONLY regular files (stat.S_ISREG) with bounded size; char/block devices, FIFOs and directories are rejected before open.",
+            "This tool never opens a serial device unless --passive-serial, --yes-passive-readonly and --passive-log are given; passive live mode is read-only data-plane (O_RDONLY + os.read, no DUML TX/write code path). Host tty termios changes may cause USB control transfers; termios is saved and restored.",
+            "00/0b is uav_general_set_reboot_device / 'Reboot Chip' and is FORBIDDEN (historical 01-probe log mislabeled it date/time; do not repeat).",
             "Forbidden routes are listed only to block/audit them; never send them blindly.",
-            "5 min alert / 6 min auto-off is RC-N1/RC-N2 family analogy = HYPOTHESIS for RC-N3.",
+            "5 min alert / 6 min auto-off is RC-N1/RC-N2 family analogy = HYPOTHESIS for RC-N3; sigma=30s and probabilities/windows are illustrative/uncalibrated, not measured.",
+            "06/1e canonical 6-byte push is HYPOTHESIS as an idle/auto-off proxy; a 06/1e query can produce the same frame, so poll-related pushes are tagged/excluded from passive timing.",
         ],
     }
 
 
 def build_tier_a_query(cmd_set: int, cmd_id: int, *, dst: int = 0x06, seq: int = 0x5300,
                        src: int = 0x2A, payload: bytes = b"") -> bytes:
-    """Offline-only helper that renders a Tier A request. Does not send it."""
-    if (cmd_set, cmd_id) not in SAFE_READ_ONLY_TIER_A:
+    """Offline-only helper that renders a validated Tier A request. Does not send it."""
+    key = (cmd_set, cmd_id)
+    if key not in SAFE_READ_ONLY_TIER_A:
         raise ValueError(f"{cmd_set:02x}/{cmd_id:02x} is not in SAFE_READ_ONLY_TIER_A")
-    if payload:
-        # 09/2c is the only Tier A item that uses a field-selector query; it
-        # is rendered explicitly by the caller with an allowed selector.
-        if (cmd_set, cmd_id) != (0x09, 0x2C):
-            raise ValueError("Tier A query payload must be empty except 09/2c field selector")
     frame = Frame(src, dst, seq, 0x40, cmd_set, cmd_id, payload)
+    cls, reason = classify_tx_frame(frame)
+    if cls != "tier_a_read_only":
+        raise ValueError(
+            f"refusing non-approved Tier A query shape for {cmd_set:02x}/{cmd_id:02x}: {reason}"
+        )
     return encode(frame)
 
 
-def is_idle_push(frame: Frame) -> bool:
-    """True for the canonical passive 06/1e push seen live (t=0x20, 6 B)."""
+def is_canonical_06_1e_push(frame: Frame) -> bool:
+    """True for the canonical 6 B 06/1e status push seen live (t=0x20).
+
+    NOTE: this is only an observed status push; HYPOTHESIS whether it is an
+    idle/auto-off proxy. A 06/1e query can yield the same frame.
+    """
     return (
         (frame.cmd_set & 0xFF) == IDLE_PUSH_SET
         and (frame.cmd_id & 0xFF) == IDLE_PUSH_ID
@@ -213,6 +372,10 @@ def is_idle_push(frame: Frame) -> bool:
         and (frame.cmd_type & 0xFF) in PUSH_TYPES
         and bytes(frame.payload) == IDLE_PUSH_PAYLOAD
     )
+
+
+# Backwards-compatible alias used by older imports/tests.
+is_idle_push = is_canonical_06_1e_push
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +392,13 @@ class FamilyTimingModel:
     confidence: str = "HYPOTHESIS"
     source: str = (
         "PUBLIC RC-N1/RC-N2 manuals state 5 min alert / 6 min auto-off; "
-        "RC-N3 manual v1.2 omits exact minutes -> family analogy only."
+        "RC-N3 manual v1.2 omits exact minutes -> family analogy only. "
+        "Default sigma=30s is an arbitrary illustrative spread, not measured."
+    )
+    sigma_note: str = (
+        "Illustrative/uncalibrated prior: normal distribution with 30s sigma is "
+        "NOT derived from RC-N1/RC-N2/RCC-N3 measurements; probabilities/windows "
+        "are not calibrated probabilities."
     )
 
     def validate(self) -> None:
@@ -251,6 +420,7 @@ class FamilyTimingModel:
             "auto_off_sigma_seconds": self.auto_off_sigma_seconds,
             "confidence": self.confidence,
             "source": self.source,
+            "sigma_note": self.sigma_note,
         }
 
     @classmethod
@@ -263,6 +433,7 @@ class FamilyTimingModel:
             auto_off_sigma_seconds=float(data.get("auto_off_sigma_seconds", DEFAULT_SIGMA_SECONDS)),
             confidence=str(data.get("confidence", "HYPOTHESIS")),
             source=str(data.get("source", cls.source)),
+            sigma_note=str(data.get("sigma_note", cls.sigma_note)),
         )
         model.validate()
         return model
@@ -304,6 +475,7 @@ class ParsedRecord:
     event_detail: str = ""
     source_line: int = 0
     raw_hex: str = ""
+    wall_timestamp: str | None = None
 
 
 STRUCT_RE = re.compile(
@@ -323,17 +495,24 @@ EVENT_RE = re.compile(
     r"(?:EVENT|NOTE|OBS)\s+(?P<name>[A-Za-z][A-Za-z0-9_-]*)(?:\s+(?P<detail>.*))?\s*$"
 )
 
+MONO_TS_RE = re.compile(
+    r"^\s*\[\s*mono=(?P<t>[0-9]+(?:\.[0-9]+)?)(?:\s+wall=(?P<wall>[^\]]+))?\s*\]",
+    re.IGNORECASE,
+)
 BRACKET_TS_RE = re.compile(r"^\s*\[\s*(?P<t>[0-9]+(?:\.[0-9]+)?)\s*s?\s*\]")
 AT_TS_RE = re.compile(r"^\s*@\s*(?P<t>[0-9]+(?:\.[0-9]+)?)")
 T_TS_RE = re.compile(r"^\s*t\s*=\s*(?P<t>[0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
-BARE_TS_RE = re.compile(r"^\s*(?P<t>[0-9]+(?:\.[0-9]+)?)\s+(?=\S)")
 ISO_TS_RE = re.compile(
     r"^\s*(?P<iso>[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?)"
 )
+BARE_TS_RE = re.compile(r"^\s*(?P<t>[0-9]+(?:\.[0-9]+)?)\s+(?=\S)")
 
 
-def _parse_timestamp(line: str, iso_origin: float | None) -> tuple[float | None, float | None]:
-    """Return (numeric_timestamp_seconds, new_iso_origin). None if absent."""
+def _parse_timestamp(line: str) -> tuple[float | None, str | None]:
+    """Return (numeric_timestamp_seconds, wall_string) or (None, None)."""
+    m = MONO_TS_RE.match(line)
+    if m:
+        return float(m.group("t")), (m.group("wall").strip() if m.group("wall") else None)
     for rx in (BRACKET_TS_RE, AT_TS_RE, T_TS_RE, ISO_TS_RE, BARE_TS_RE):
         m = rx.match(line)
         if not m:
@@ -343,32 +522,12 @@ def _parse_timestamp(line: str, iso_origin: float | None) -> tuple[float | None,
             try:
                 dt = _dt.datetime.fromisoformat(iso)
             except ValueError:
-                return None, iso_origin
-            ts = dt.timestamp()
-            if iso_origin is None:
-                iso_origin = ts
-            return ts - iso_origin, iso_origin
-        return float(m.group("t")), iso_origin
-    return None, iso_origin
-
-
-def _frame_from_struct_match(m: re.Match[str]) -> Frame:
-    payload_hex = m.group("payload")
-    payload = bytes.fromhex(payload_hex) if payload_hex else b""
-    n = int(m.group("n"))
-    if len(payload) != n:
-        # Keep what was logged but callers may note the mismatch; normal logs
-        # match exactly.
-        pass
-    return Frame(
-        int(m.group("sender"), 16),
-        int(m.group("receiver"), 16),
-        int(m.group("seq"), 16),
-        int(m.group("ctype"), 16),
-        int(m.group("cset"), 16),
-        int(m.group("cid"), 16),
-        payload,
-    )
+                return None, None
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=_dt.timezone.utc)
+            return dt.timestamp(), iso
+        return float(m.group("t")), None
+    return None, None
 
 
 def _decode_raw_frame_hex(hexstr: str) -> tuple[Frame | None, int]:
@@ -395,77 +554,94 @@ def parse_log_text(
         "explicit_timestamps": 0,
         "synthetic_timestamps": 0,
         "parsed_lines_with_frames": 0,
+        "mixed_timestamps": False,
+        "timestamps_are_synthetic": True,
+        "timestamps_complete_explicit": False,
     }
-    iso_origin: float | None = None
     synthetic_index = 0
-    any_explicit = False
+
+    def add_record(rec: ParsedRecord) -> None:
+        nonlocal synthetic_index
+        if rec.timestamp_synthetic:
+            rec.timestamp = synthetic_index * synthetic_step
+            synthetic_index += 1
+        records.append(rec)
 
     lines = text.splitlines()
     for lineno, line in enumerate(lines, start=1):
-        if not line.strip():
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        raw_ts, iso_origin = _parse_timestamp(line, iso_origin)
-        if raw_ts is not None:
-            any_explicit = True
+        raw_ts, wall = _parse_timestamp(line)
 
         event_m = EVENT_RE.match(line)
         if event_m:
-            ts = raw_ts
-            synthetic = ts is None
-            if synthetic:
-                ts = synthetic_index * synthetic_step
-                parse_info["synthetic_timestamps"] += 1
-            else:
-                parse_info["explicit_timestamps"] += 1
-            synthetic_index += 1
-            records.append(
+            add_record(
                 ParsedRecord(
                     kind="event",
-                    timestamp=ts,
-                    timestamp_synthetic=synthetic,
+                    timestamp=raw_ts,
+                    timestamp_synthetic=raw_ts is None,
                     direction="EVENT",
                     event_name=event_m.group("name"),
                     event_detail=(event_m.group("detail") or "").strip(),
                     source_line=lineno,
+                    wall_timestamp=wall,
                 )
             )
             continue
 
         struct_m = STRUCT_RE.search(line)
         if struct_m:
-            frame = _frame_from_struct_match(struct_m)
+            payload_hex = struct_m.group("payload")
+            try:
+                payload = bytes.fromhex(payload_hex) if payload_hex else b""
+            except ValueError:
+                parse_info["malformed_frames"] += 1
+                parse_info["malformed_details"].append(
+                    {"line": lineno, "reason": "invalid payload hex", "hex": payload_hex[:120]}
+                )
+                continue
+            n = int(struct_m.group("n"))
+            if len(payload) != n:
+                parse_info["malformed_frames"] += 1
+                parse_info["malformed_details"].append(
+                    {
+                        "line": lineno,
+                        "reason": f"declared payload length {n}B but parsed {len(payload)}B",
+                        "hex": payload_hex[:120],
+                    }
+                )
+                continue
+            frame = Frame(
+                int(struct_m.group("sender"), 16),
+                int(struct_m.group("receiver"), 16),
+                int(struct_m.group("seq"), 16),
+                int(struct_m.group("ctype"), 16),
+                int(struct_m.group("cset"), 16),
+                int(struct_m.group("cid"), 16),
+                payload,
+            )
             direction = "TX" if struct_m.group("dir") == "TX" else "RX"
-            ts = raw_ts
-            synthetic = ts is None
-            if synthetic:
-                ts = synthetic_index * synthetic_step
-                parse_info["synthetic_timestamps"] += 1
-            else:
-                parse_info["explicit_timestamps"] += 1
-            synthetic_index += 1
-            records.append(
+            add_record(
                 ParsedRecord(
                     kind="frame",
-                    timestamp=ts,
-                    timestamp_synthetic=synthetic,
+                    timestamp=raw_ts,
+                    timestamp_synthetic=raw_ts is None,
                     direction=direction,
                     frame=frame,
                     source_line=lineno,
-                    raw_hex=frame.payload.hex(),
+                    raw_hex=payload.hex(),
+                    wall_timestamp=wall,
                 )
             )
             parse_info["parsed_lines_with_frames"] += 1
             continue
 
-        # Raw TX line like "=== label TX 550d... (2a->0e ...)".
         tx_m = TX_RAW_RE.search(line)
         candidate_hex: str | None = None
         if tx_m:
             candidate_hex = tx_m.group(1)
             direction = "TX"
         else:
-            # Raw hex lines in logs/02-sticks.txt start with "===" and do not
-            # spell out TX. Parenthesized metadata follows the hex token.
             if line.lstrip().startswith("==="):
                 hex_m = ANY_LONG_HEX_RE.search(line)
                 if hex_m:
@@ -490,28 +666,28 @@ def parse_log_text(
                     {"line": lineno, "hex": candidate_hex[:120], "reason": "raw frame decode failed"}
                 )
                 continue
-            ts = raw_ts
-            synthetic = ts is None
-            if synthetic:
-                ts = synthetic_index * synthetic_step
-                parse_info["synthetic_timestamps"] += 1
-            else:
-                parse_info["explicit_timestamps"] += 1
-            synthetic_index += 1
-            records.append(
+            add_record(
                 ParsedRecord(
                     kind="frame",
-                    timestamp=ts,
-                    timestamp_synthetic=synthetic,
+                    timestamp=raw_ts,
+                    timestamp_synthetic=raw_ts is None,
                     direction=direction,
                     frame=frame,
                     source_line=lineno,
                     raw_hex=candidate_hex.lower(),
+                    wall_timestamp=wall,
                 )
             )
             parse_info["parsed_lines_with_frames"] += 1
 
-    parse_info["timestamps_are_synthetic"] = not any_explicit
+    explicit = sum(1 for r in records if not r.timestamp_synthetic)
+    synthetic = sum(1 for r in records if r.timestamp_synthetic)
+    mixed = explicit > 0 and synthetic > 0
+    parse_info["explicit_timestamps"] = explicit
+    parse_info["synthetic_timestamps"] = synthetic
+    parse_info["mixed_timestamps"] = mixed
+    parse_info["timestamps_complete_explicit"] = bool(records) and synthetic == 0 and explicit == len(records)
+    parse_info["timestamps_are_synthetic"] = not parse_info["timestamps_complete_explicit"]
     parse_info["total_lines"] = len(lines)
     return records, parse_info
 
@@ -522,12 +698,7 @@ def parse_raw_duml_bytes(
     direction: str = "RX",
     synthetic_step: float = 1.0,
 ) -> tuple[list[ParsedRecord], dict[str, Any]]:
-    """Parse a raw DUML byte stream, resynchronising on 0x55 sync bytes.
-
-    Garbage or invalid frame bytes are counted as malformed. Valid frames get
-    synthetic timestamps (frame index * synthetic_step) because raw bytes carry
-    no timing metadata.
-    """
+    """Parse a raw DUML byte stream, resynchronising on 0x55 sync bytes."""
     records: list[ParsedRecord] = []
     malformed_details: list[dict[str, Any]] = []
     malformed = 0
@@ -581,6 +752,8 @@ def parse_raw_duml_bytes(
         "explicit_timestamps": 0,
         "synthetic_timestamps": frame_index,
         "timestamps_are_synthetic": True,
+        "timestamps_complete_explicit": False,
+        "mixed_timestamps": False,
         "parsed_lines_with_frames": frame_index,
         "total_bytes": len(data),
     }
@@ -604,7 +777,6 @@ def parse_replay_bytes(
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return parse_raw_duml_bytes(data, direction="RX", synthetic_step=synthetic_step)
-    # Heuristic: binary stream containing NUL/control bytes.
     nontext = sum(1 for b in data if b < 9 or (13 < b < 32))
     if nontext:
         return parse_raw_duml_bytes(data, direction="RX", synthetic_step=synthetic_step)
@@ -616,6 +788,139 @@ def parse_replay_bytes(
         else:
             return parse_raw_duml_bytes(raw, direction="RX", synthetic_step=synthetic_step)
     return parse_log_text(text, synthetic_step=synthetic_step)
+
+
+# ---------------------------------------------------------------------------
+# Incremental decoder + timestamped passive log recorder (stdlib only)
+# ---------------------------------------------------------------------------
+
+def format_wall_iso(ts: float) -> str:
+    return _dt.datetime.fromtimestamp(ts, tz=_dt.timezone.utc).isoformat(timespec="microseconds")
+
+
+class IncrementalDUMLDecoder:
+    """Stateful byte-stream decoder returning (frames, malformed_count)."""
+
+    def __init__(self) -> None:
+        self.buf = bytearray()
+
+    def feed(self, chunk: bytes) -> tuple[list[Frame], int]:
+        self.buf.extend(chunk)
+        frames: list[Frame] = []
+        malformed = 0
+        while self.buf:
+            idx = self.buf.find(b"\x55")
+            if idx < 0:
+                malformed += 1
+                self.buf.clear()
+                break
+            if idx > 0:
+                malformed += 1
+                del self.buf[:idx]
+            try:
+                frame, used = decode(bytes(self.buf))
+            except NeedMoreData:
+                break
+            except FrameError:
+                malformed += 1
+                del self.buf[0]
+                continue
+            frames.append(frame)
+            del self.buf[:used]
+        return frames, malformed
+
+
+class DUMLLogRecorder:
+    """Write a timestamped passive RX log that the replay parser consumes.
+
+    Log lines carry both monotonic elapsed seconds and wall-clock UTC time::
+
+        [mono=0.000000 wall=2026-12-27T12:00:00.000000+00:00] RX 06->0a ...
+
+    No hardware access happens here; the caller supplies bytes and clocks.
+    """
+
+    def __init__(
+        self,
+        out_path: str | pathlib.Path,
+        *,
+        start_wall: float | None = None,
+        start_mono: float | None = None,
+        event_path: str | pathlib.Path | None = None,
+    ) -> None:
+        self.out_path = pathlib.Path(out_path)
+        if self.out_path.exists():
+            raise UnsafePathError(f"refusing to overwrite existing log file: {self.out_path}")
+        if not self.out_path.parent.exists():
+            raise UnsafePathError(f"log parent directory does not exist: {self.out_path.parent}")
+        self.start_wall = start_wall if start_wall is not None else _time.time()
+        self.start_mono = start_mono if start_mono is not None else _time.monotonic()
+        self.event_path = pathlib.Path(event_path) if event_path else None
+        self.event_offset = 0
+        self.decoder = IncrementalDUMLDecoder()
+        self._fh = open(self.out_path, "x", encoding="utf-8")
+        self._fh.write(
+            f"# rc-n3 idle passive log wall_start={format_wall_iso(self.start_wall)} "
+            f"mono_start={self.start_mono:.6f}\n"
+        )
+        self._fh.flush()
+
+    def _line(self, mono_elapsed: float, wall: float, text: str) -> None:
+        wall_iso = format_wall_iso(wall)
+        self._fh.write(f"[mono={mono_elapsed:.6f} wall={wall_iso}] {text}\n")
+        self._fh.flush()
+
+    def record_event(self, name: str, detail: str, mono_elapsed: float, wall: float) -> None:
+        clean_name = re.sub(r"[^A-Za-z0-9_-]", "-", name.strip())
+        clean_detail = detail.replace("\n", " ").strip()
+        line = f"EVENT {clean_name}"
+        if clean_detail:
+            line += f" {clean_detail}"
+        self._line(mono_elapsed, wall, line)
+
+    def record_bytes(self, chunk: bytes, mono_elapsed: float, wall: float) -> list[Frame]:
+        frames, malformed = self.decoder.feed(chunk)
+        if malformed:
+            self.record_event("malformed", f"count={malformed}", mono_elapsed, wall)
+        for frame in frames:
+            self._line(mono_elapsed, wall, f"RX {frame}")
+        return frames
+
+    def poll_event_file(self, mono_elapsed: float, wall: float) -> int:
+        """Append newly appended lines from event_path as timestamped events."""
+        if self.event_path is None or not self.event_path.exists():
+            return 0
+        st = os.stat(self.event_path)
+        if not stat.S_ISREG(st.st_mode):
+            raise UnsafePathError(
+                f"event file must be a regular file (mode={oct(st.st_mode)}): {self.event_path}"
+            )
+        count = 0
+        with open(self.event_path, "r", encoding="utf-8") as fh:
+            fh.seek(self.event_offset)
+            new_text = fh.read()
+            self.event_offset = fh.tell()
+        for raw_line in new_text.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if not re.match(r"^(EVENT|NOTE|OBS)\b", line, re.IGNORECASE):
+                line = f"EVENT {line}"
+            self._line(mono_elapsed, wall, line)
+            count += 1
+        return count
+
+    def close(self) -> None:
+        try:
+            self._fh.flush()
+        finally:
+            self._fh.close()
+
+    def __enter__(self) -> "DUMLLogRecorder":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
 
 # ---------------------------------------------------------------------------
@@ -631,11 +936,16 @@ class AnalysisResult:
     frames_total: int = 0
     tx_total: int = 0
     rx_total: int = 0
-    route_counts: dict[str, int] = field(default_factory=dict)
     tx_route_counts: dict[str, int] = field(default_factory=dict)
-    idle_push_count: int = 0
-    idle_push_timestamps: list[float] = field(default_factory=list)
-    idle_push_intervals_s: list[float] = field(default_factory=list)
+    rx_route_counts: dict[str, int] = field(default_factory=dict)
+    status_push_count: int = 0
+    status_push_passive_count: int = 0
+    status_push_poll_related_count: int = 0
+    status_push_timestamps: list[float] = field(default_factory=list)
+    status_push_passive_timestamps: list[float] = field(default_factory=list)
+    status_push_poll_related_timestamps: list[float] = field(default_factory=list)
+    status_push_intervals_s: list[float] = field(default_factory=list)
+    other_06_1e_frames: list[dict[str, Any]] = field(default_factory=list)
     noncanonical_1e_payloads: list[dict[str, Any]] = field(default_factory=list)
     unknown_frames: list[dict[str, Any]] = field(default_factory=list)
     malformed_frames: int = 0
@@ -644,11 +954,16 @@ class AnalysisResult:
     forbidden_tx: list[dict[str, Any]] = field(default_factory=list)
     unclassified_tx: list[dict[str, Any]] = field(default_factory=list)
     owner_gated_tx: list[dict[str, Any]] = field(default_factory=list)
+    unapproved_tx: list[dict[str, Any]] = field(default_factory=list)
+    approved_read_only_tx_count: int = 0
     tx_audit_safe: bool = True
     writes_detected: bool = False
     stop_triggered: bool = False
     stop_reasons: list[str] = field(default_factory=list)
     timestamps_synthetic: bool = False
+    timestamps_valid: bool = True
+    mixed_timestamps: bool = False
+    non_monotonic_timestamps: bool = False
     parse_info: dict[str, Any] = field(default_factory=dict)
     timing_estimate: dict[str, Any] | None = None
     elapsed_offset_s: float = 0.0
@@ -659,8 +974,8 @@ class AnalysisResult:
         return not self.stop_triggered
 
     def to_dict(self) -> dict[str, Any]:
-        intervals = self.idle_push_intervals_s
-        ts = self.idle_push_timestamps
+        intervals = self.status_push_intervals_s
+        ts = self.status_push_timestamps
         return {
             "ok": self.ok,
             "source": self.source,
@@ -672,13 +987,22 @@ class AnalysisResult:
                 "total": self.frames_total,
                 "tx": self.tx_total,
                 "rx": self.rx_total,
-                "route_counts": self.route_counts,
                 "tx_route_counts": self.tx_route_counts,
+                "rx_route_counts": self.rx_route_counts,
             },
-            "idle_pushes": {
-                "count": self.idle_push_count,
+            "status_pushes_06_1e": {
+                "note": (
+                    "Observed canonical 6-byte 06/1e status push (280a00006401); "
+                    "HYPOTHESIS as idle/auto-off proxy. A 06/1e query can produce the "
+                    "same frame; poll-related pushes are tagged and excluded from passive timing."
+                ),
+                "count": self.status_push_count,
+                "passive_count": self.status_push_passive_count,
+                "poll_related_count": self.status_push_poll_related_count,
                 "canonical_payload": IDLE_PUSH_PAYLOAD.hex(),
                 "timestamps_s": ts,
+                "passive_timestamps_s": self.status_push_passive_timestamps,
+                "poll_related_timestamps_s": self.status_push_poll_related_timestamps,
                 "timestamps_synthetic": self.timestamps_synthetic,
                 "intervals_s": intervals,
                 "min_interval_s": min(intervals) if intervals else None,
@@ -686,14 +1010,18 @@ class AnalysisResult:
                 "median_interval_s": _median(intervals) if intervals else None,
                 "max_interval_s": max(intervals) if intervals else None,
                 "noncanonical_1e_payloads": self.noncanonical_1e_payloads,
+                "other_06_1e_frames": self.other_06_1e_frames,
             },
             "timing_estimate": self.timing_estimate,
             "tx_audit": {
                 "safe": self.tx_audit_safe,
                 "writes_detected": self.writes_detected,
+                "non_readonly_tx_detected": self.writes_detected,
+                "approved_read_only_tx_count": self.approved_read_only_tx_count,
                 "forbidden_tx": self.forbidden_tx,
-                "unclassified_tx": self.unclassified_tx,
                 "owner_gated_tx": self.owner_gated_tx,
+                "unapproved_tx": self.unapproved_tx,
+                "unclassified_tx": self.unclassified_tx,
                 "tx_route_counts": self.tx_route_counts,
             },
             "unknown_frames": self.unknown_frames,
@@ -703,6 +1031,13 @@ class AnalysisResult:
             "stop": {
                 "triggered": self.stop_triggered,
                 "reasons": self.stop_reasons,
+            },
+            "timestamps": {
+                "synthetic": self.timestamps_synthetic,
+                "valid": self.timestamps_valid,
+                "mixed": self.mixed_timestamps,
+                "non_monotonic": self.non_monotonic_timestamps,
+                "complete_explicit": bool(self.parse_info.get("timestamps_complete_explicit", False)),
             },
             "parse_info": self.parse_info,
             "elapsed_offset_s": self.elapsed_offset_s,
@@ -729,13 +1064,14 @@ def _analyze_records(
         max_malformed=max_malformed,
     )
     result.parse_info = parse_info
-    result.timestamps_synthetic = bool(parse_info.get("timestamps_are_synthetic", True))
     result.malformed_frames = int(parse_info.get("malformed_frames", 0))
     result.malformed_details = list(parse_info.get("malformed_details", []))
+    result.mixed_timestamps = bool(parse_info.get("mixed_timestamps", False))
+    if result.mixed_timestamps:
+        result.stop_reasons.append("mixed_timestamps")
 
-    # Normalise timestamps to the first observed record so the model anchor
-    # ("first observed frame/event plus --elapsed-offset") is consistent even
-    # when a log uses absolute timestamps.
+    # Normalise explicit timestamps to the first observed record. For
+    # all-synthetic logs this is zero-based already.
     origin = min(
         (rec.timestamp for rec in records if rec.timestamp is not None),
         default=0.0,
@@ -744,9 +1080,32 @@ def _analyze_records(
     def rel(ts: float | None) -> float | None:
         return None if ts is None else ts - origin
 
-    # First pass: frames, events, route stats.
-    idle_times: list[float] = []
+    # Check monotonicity of parsed record timestamps in log order.
+    previous_ts: float | None = None
+    for rec in records:
+        if rec.timestamp is None:
+            continue
+        rts = rel(rec.timestamp)
+        if rts is None:
+            continue
+        if previous_ts is not None and rts + 1e-9 < previous_ts:
+            result.non_monotonic_timestamps = True
+        previous_ts = rts
+    if result.non_monotonic_timestamps:
+        result.stop_reasons.append("non_monotonic_timestamps")
+
+    result.timestamps_valid = not (result.mixed_timestamps or result.non_monotonic_timestamps)
+    result.timestamps_synthetic = bool(parse_info.get("timestamps_are_synthetic", True)) or not result.timestamps_valid
+
+    # First pass: frames, events, route stats, TX audit, status pushes.
+    status_times_all: list[float] = []
+    status_times_passive: list[float] = []
+    status_times_poll: list[float] = []
+    last_1e_tx_time: float | None = None
+    anchor_time: float | None = None
+    anchor_source: str | None = None
     last_observed_time: float | None = None
+
     for rec in records:
         rel_ts = rel(rec.timestamp)
         if rel_ts is not None:
@@ -756,6 +1115,7 @@ def _analyze_records(
             ev = {
                 "timestamp": rel_ts,
                 "timestamp_synthetic": rec.timestamp_synthetic,
+                "wall_timestamp": rec.wall_timestamp,
                 "name": rec.event_name,
                 "detail": rec.event_detail,
                 "line": rec.source_line,
@@ -764,18 +1124,22 @@ def _analyze_records(
             low = rec.event_name.lower()
             if low in STOP_EVENT_NAMES:
                 result.stop_reasons.append(f"event:{rec.event_name}")
+            if low in ANCHOR_EVENT_NAMES and rel_ts is not None:
+                anchor_time = rel_ts
+                anchor_source = f"event:{rec.event_name}"
             continue
         if rec.kind != "frame" or rec.frame is None:
             continue
         frame = rec.frame
         route = route_key(frame.cmd_set, frame.cmd_id)
         result.frames_total += 1
-        result.route_counts[route] = result.route_counts.get(route, 0) + 1
 
         if rec.direction == "TX":
             result.tx_total += 1
             result.tx_route_counts[route] = result.tx_route_counts.get(route, 0) + 1
-            cls = classify_route(frame.cmd_set, frame.cmd_id)
+            if route == "06/1e" and rel_ts is not None:
+                last_1e_tx_time = rel_ts
+            cls, reason = classify_tx_frame(frame)
             item = {
                 "timestamp": rel_ts,
                 "line": rec.source_line,
@@ -785,38 +1149,62 @@ def _analyze_records(
                 "receiver": f"{frame.receiver:#04x}",
                 "payload_hex": frame.payload.hex(),
                 "classification": cls,
+                "reason": reason,
             }
             if cls == "forbidden_owner_gated":
                 result.forbidden_tx.append(item)
                 result.stop_reasons.append(f"forbidden_write_tx:{route}")
             elif cls == "owner_gated_get_candidate":
-                # Not Tier A: owner-gated candidate. Any TX on these routes in
-                # this track is still an unapproved TX and stops the replay.
                 result.owner_gated_tx.append(item)
-                result.unclassified_tx.append(item)
                 result.stop_reasons.append(f"owner_gated_tx:{route}")
+            elif cls == "unapproved_tx":
+                result.unapproved_tx.append(item)
+                result.stop_reasons.append(f"unapproved_tx:{route}:{reason}")
             elif cls == "unknown":
                 result.unclassified_tx.append(item)
                 result.stop_reasons.append(f"unclassified_tx:{route}")
+            else:
+                result.approved_read_only_tx_count += 1
             continue
 
         # RX / PUSH
         result.rx_total += 1
+        result.rx_route_counts[route] = result.rx_route_counts.get(route, 0) + 1
         if (frame.cmd_set, frame.cmd_id) == (IDLE_PUSH_SET, IDLE_PUSH_ID):
-            if is_idle_push(frame):
-                result.idle_push_count += 1
+            ctype = frame.cmd_type & 0xFF
+            if is_canonical_06_1e_push(frame):
+                poll_related = (
+                    last_1e_tx_time is not None
+                    and rel_ts is not None
+                    and (rel_ts - last_1e_tx_time) <= POLL_RELATED_WINDOW_S
+                    and (rel_ts - last_1e_tx_time) >= -POLL_RELATED_WINDOW_S
+                )
                 t_rel = float(rel_ts if rel_ts is not None else 0.0)
-                idle_times.append(t_rel)
-                result.idle_push_timestamps.append(t_rel)
-                result.route_counts["06/1e#push"] = result.route_counts.get("06/1e#push", 0) + 1
-            elif bytes(frame.payload) != IDLE_PUSH_PAYLOAD:
+                status_times_all.append(t_rel)
+                if poll_related:
+                    status_times_poll.append(t_rel)
+                else:
+                    status_times_passive.append(t_rel)
+            elif ctype in PUSH_TYPES and bytes(frame.payload) != IDLE_PUSH_PAYLOAD:
                 result.noncanonical_1e_payloads.append(
                     {
                         "timestamp": rel_ts,
                         "line": rec.source_line,
                         "payload_hex": frame.payload.hex(),
-                        "type": f"{frame.cmd_type:#04x}",
+                        "type": f"{ctype:#04x}",
                         "note": "06/1e payload differs from live canonical 280a00006401",
+                    }
+                )
+            else:
+                result.other_06_1e_frames.append(
+                    {
+                        "timestamp": rel_ts,
+                        "line": rec.source_line,
+                        "type": f"{ctype:#04x}",
+                        "sender": f"{frame.sender:#04x}",
+                        "receiver": f"{frame.receiver:#04x}",
+                        "payload_hex": frame.payload.hex(),
+                        "note": "non-push/reply/noncanonical 06/1e frame",
                     }
                 )
             continue
@@ -835,57 +1223,111 @@ def _analyze_records(
                 }
             )
 
-    result.idle_push_intervals_s = [
-        round(idle_times[i] - idle_times[i - 1], 6) for i in range(1, len(idle_times))
-    ]
+    result.status_push_count = len(status_times_all)
+    result.status_push_passive_count = len(status_times_passive)
+    result.status_push_poll_related_count = len(status_times_poll)
+    result.status_push_timestamps = status_times_all
+    result.status_push_passive_timestamps = status_times_passive
+    result.status_push_poll_related_timestamps = status_times_poll
+
+    if result.timestamps_valid:
+        result.status_push_intervals_s = [
+            round(status_times_passive[i] - status_times_passive[i - 1], 6)
+            for i in range(1, len(status_times_passive))
+        ]
 
     # Malformed-stop condition.
     if result.malformed_frames > max_malformed:
         result.stop_reasons.append(f"malformed_frames:{result.malformed_frames}")
 
-    # TX audit summary.
-    result.tx_audit_safe = not result.forbidden_tx and not result.unclassified_tx
-    result.writes_detected = bool(result.forbidden_tx) or bool(result.owner_gated_tx)
+    # TX audit summary: any TX that is not approved read-only is non-readonly.
+    result.writes_detected = bool(
+        result.forbidden_tx
+        or result.owner_gated_tx
+        or result.unapproved_tx
+        or result.unclassified_tx
+    )
+    result.tx_audit_safe = not result.writes_detected
 
-    # Timing estimate (HYPOTHESIS for RC-N3).
-    if idle_times:
-        last_push = idle_times[-1]
-        elapsed_at_last_push = last_push + elapsed_offset_s
+    # Timing estimate (HYPOTHESIS for RC-N3; illustrative prior only).
+    timing_times = status_times_passive
+    if timing_times:
+        last_push = timing_times[-1]
         last_observed = last_observed_time if last_observed_time is not None else last_push
         tail_silence = max(0.0, last_observed - last_push)
-        last_observed_elapsed = last_observed + elapsed_offset_s
-        p_alert = probability_by(elapsed_at_last_push, model.alert_seconds, model.alert_sigma_seconds)
-        p_auto = probability_by(elapsed_at_last_push, model.auto_off_seconds, model.auto_off_sigma_seconds)
+        if anchor_source is None or anchor_time is None:
+            anchor_source = "first observed frame/event"
+            anchor_time = 0.0
+        elapsed_last_push = max(0.0, last_push - anchor_time + elapsed_offset_s)
+        last_observed_elapsed = max(0.0, last_observed - anchor_time + elapsed_offset_s)
+        reliable = bool(
+            result.timestamps_valid
+            and not result.timestamps_synthetic
+            and bool(parse_info.get("timestamps_complete_explicit", False))
+        )
+        if reliable:
+            p_alert = probability_by(elapsed_last_push, model.alert_seconds, model.alert_sigma_seconds)
+            p_auto = probability_by(elapsed_last_push, model.auto_off_seconds, model.auto_off_sigma_seconds)
+            alert_window = [
+                max(0.0, model.alert_seconds - model.alert_sigma_seconds),
+                model.alert_seconds + model.alert_sigma_seconds,
+            ]
+            auto_window = [
+                max(0.0, model.auto_off_seconds - model.auto_off_sigma_seconds),
+                model.auto_off_seconds + model.auto_off_sigma_seconds,
+            ]
+            remaining_alert = model.alert_seconds - elapsed_last_push
+            remaining_auto = model.auto_off_seconds - elapsed_last_push
+        else:
+            p_alert = None
+            p_auto = None
+            alert_window = None
+            auto_window = None
+            remaining_alert = None
+            remaining_auto = None
         result.timing_estimate = {
             "confidence": model.confidence,
             "hypothesis_warning": (
                 "5 min alert / 6 min auto-off is RC-N1/RC-N2 family analogy; "
                 "NOT verified for RC-N3 (manual omits exact minutes)."
             ),
-            "reliable_for_wall_clock": not result.timestamps_synthetic,
-            "anchor": "first observed frame/event in log, plus --elapsed-offset seconds",
+            "probability_note": (
+                "Probabilities/windows (if shown) are illustrative from an "
+                "uncalibrated normal prior with arbitrary sigma=30s; NOT measured."
+            ),
+            "reliable_for_wall_clock": reliable,
+            "timestamps_valid": result.timestamps_valid,
+            "timestamps_synthetic": result.timestamps_synthetic,
+            "anchor": (
+                "last EVENT power-on/user-input/last-input if present, else first "
+                "observed frame/event; plus --elapsed-offset seconds. This is NOT "
+                "necessarily idle time since real power-on/last physical input."
+            ),
+            "anchor_source": anchor_source,
+            "anchor_time_s": anchor_time,
             "elapsed_offset_s": elapsed_offset_s,
-            "elapsed_at_last_push_s": elapsed_at_last_push,
-            "tail_silence_s": tail_silence,
-            "last_observed_elapsed_s": last_observed_elapsed,
+            "elapsed_at_last_push_s": elapsed_last_push if result.timestamps_valid else None,
+            "tail_silence_s": tail_silence if result.timestamps_valid else None,
+            "last_observed_elapsed_s": last_observed_elapsed if result.timestamps_valid else None,
             "suggested_alert_since_anchor_s": model.alert_seconds,
             "suggested_auto_off_since_anchor_s": model.auto_off_seconds,
-            "alert_window_s": [
-                max(0.0, model.alert_seconds - model.alert_sigma_seconds),
-                model.alert_seconds + model.alert_sigma_seconds,
-            ],
-            "auto_off_window_s": [
-                max(0.0, model.auto_off_seconds - model.auto_off_sigma_seconds),
-                model.auto_off_seconds + model.auto_off_sigma_seconds,
-            ],
-            "remaining_to_alert_from_last_push_s": model.alert_seconds - elapsed_at_last_push,
-            "remaining_to_auto_off_from_last_push_s": model.auto_off_seconds - elapsed_at_last_push,
+            "alert_window_s": alert_window,
+            "auto_off_window_s": auto_window,
+            "remaining_to_alert_from_last_push_s": remaining_alert,
+            "remaining_to_auto_off_from_last_push_s": remaining_auto,
             "alert_probability_by_last_push": p_alert,
             "auto_off_probability_by_last_push": p_auto,
-            "already_past_alert": elapsed_at_last_push >= model.alert_seconds,
-            "already_past_auto_off": elapsed_at_last_push >= model.auto_off_seconds,
-            "tail_silence_exceeds_auto_off_estimate": (
-                tail_silence > 0 and last_observed_elapsed >= model.auto_off_seconds
+            "already_past_alert": (
+                elapsed_last_push >= model.alert_seconds if reliable else None
+            ),
+            "already_past_auto_off": (
+                elapsed_last_push >= model.auto_off_seconds if reliable else None
+            ),
+            "tail_silence_ge_auto_off_estimate": (
+                tail_silence >= model.auto_off_seconds if result.timestamps_valid else None
+            ),
+            "last_observed_elapsed_ge_auto_off_estimate": (
+                last_observed_elapsed >= model.auto_off_seconds if result.timestamps_valid else None
             ),
         }
 
@@ -929,7 +1371,6 @@ def analyze_replay_bytes(
 ) -> AnalysisResult:
     records, info = parse_replay_bytes(data, synthetic_step=synthetic_step)
     if direction != "RX":
-        # Allow explicit raw-stream direction override (mostly for tests/audit).
         for rec in records:
             if rec.kind == "frame":
                 rec.direction = direction
@@ -948,15 +1389,15 @@ def analyze_replay_file(
     path: str | pathlib.Path,
     **kwargs: Any,
 ) -> AnalysisResult:
-    p = pathlib.Path(path)
-    data = p.read_bytes()
-    return analyze_replay_bytes(data, source=str(p), **kwargs)
+    data = read_regular_file_bytes(path, label="replay")
+    return analyze_replay_bytes(data, source=str(path), **kwargs)
 
 
 def load_model_from_json(path: str | pathlib.Path | None) -> FamilyTimingModel:
     if path is None:
         return FamilyTimingModel()
-    data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    text = read_regular_file_text(path, max_bytes=MAX_CONFIG_BYTES, label="family-json")
+    data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError("family timing JSON must be an object")
     return FamilyTimingModel.from_mapping(data)
