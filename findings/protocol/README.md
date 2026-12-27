@@ -14,6 +14,8 @@ and [message route map](g3-mb-route-map.md).
 | [`protocol/neo2-rc3-spoof.md`](neo2-rc3-spoof.md) | Motion 3/RC3 identity, DUSS stick/parameter frames, GFSK peer/pairing, Neo 2 Manual-mode path and goggles-side spoof gates | mixed: live baseline + static RE + open relay |
 | [`protocol/controller-gfsk-public-refs.md`](controller-gfsk-public-refs.md) | Public survey: Motion 3/RC-N3/RC 2 USB and DUML stick commands, Motion 3 FCC GFSK facts, product codes, OTA/`IM*H` references and notation traps | research note (public sources + internal cross-check) |
 | [`protocol/n3-gfsk-motion3-re.md`](n3-gfsk-motion3-re.md) | Static RE of N3 `dji_gfsk_agent`/`dji_wlm`: SPI/WL/RM/v1 framing, `gfsk_stick_fwd` modes 3/4/6, `0x0102`/`0x0605`, pairing/peer cache, config/frequency modes, loader flow | static RE (N3 build 38448) |
+| [`protocol/rcn3-radio-spoof-feasibility.md`](rcn3-radio-spoof-feasibility.md) | Offline gap model and feasibility review for RC-N3 as FPV RC3/Motion 3 over radio: identities, DUSS, mode 3/4/6, pairing/auth unknowns, safety gates and DO NOT ATTEMPT recommendation | STATIC/offline model + adversarial review; no radio claim |
+| [`protocol/rcn3-idle-beep.md`](rcn3-idle-beep.md) | RC-N3 inactivity beep/mute analysis: manual buzzer facts, 5/6 min family analogy as HYPOTHESIS, safe read-only measurement plan, Tier A vs forbidden writes and owner gates | offline analysis/read-only plan; live measurements pending |
 
 ## Field hosts
 

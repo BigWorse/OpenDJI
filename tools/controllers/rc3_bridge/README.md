@@ -10,10 +10,11 @@ payload signature rejected. PUBLIC hambats endpoints 192..1792 are explicit
 diagnostic/calibration opt-in only. Mode 6 (Motion 3) is rejected by the RC3
 HID mapper and requires a separate mapper.
 
-* `REPORT.md` — evidence-tagged layout, strict gating, compatibility matrix,
-  safety, next owner-gated bench test.
-* `DESIGN_FUNCTIONFS_LDPRELOAD.md` — design sketch only (authenticated
-  filesystem socket, external crash/exit supervisor + UDC failsafe).
+* [`REPORT.md`](REPORT.md) — evidence-tagged layout, strict gating,
+  compatibility matrix, safety, next owner-gated bench test.
+* [`DESIGN_FUNCTIONFS_LDPRELOAD.md`](DESIGN_FUNCTIONFS_LDPRELOAD.md) — design
+  sketch only (authenticated filesystem socket, external crash/exit supervisor
+  + UDC failsafe).
 * `rc3_protocol.py`, `hid_map.py`, `simulator.py`, `compat_matrix.py` — code.
 * `tests/test_rc3_bridge.py` — synthetic + golden-vector tests; saved output in
   `tests/test-output.txt`.

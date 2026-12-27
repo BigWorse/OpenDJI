@@ -1,0 +1,23 @@
+test_13byte_stick_layout_matches_between_track3_and_radio_model (test_cross_tracks.CrossProtocolParityTests.test_13byte_stick_layout_matches_between_track3_and_radio_model) ... ok
+test_ui_spoof_unarmed_control_neutral_and_tripwire_no_radio (test_cross_tracks.CrossProtocolParityTests.test_ui_spoof_unarmed_control_neutral_and_tripwire_no_radio) ... ok
+test_host_mobile_idle_agree_on_shared_live_wire (test_cross_tracks.LiveWireParityTests.test_host_mobile_idle_agree_on_shared_live_wire) ... ok
+test_mobile_fixture_live_payloads_match_shared_fixture (test_cross_tracks.LiveWireParityTests.test_mobile_fixture_live_payloads_match_shared_fixture) ... ok
+test_probe_logs_forbidden_00_0b_and_no_06_24 (test_cross_tracks.LiveWireParityTests.test_probe_logs_forbidden_00_0b_and_no_06_24) ... ok
+test_shared_probe_logs_are_identical_across_tracks (test_cross_tracks.LiveWireParityTests.test_shared_probe_logs_are_identical_across_tracks) ... ok
+test_forbidden_routes_blocked_consistently (test_cross_tracks.PollAndSafetyGateTests.test_forbidden_routes_blocked_consistently) ... ok
+test_host_and_idle_tier_a_poll_frames_are_byte_identical (test_cross_tracks.PollAndSafetyGateTests.test_host_and_idle_tier_a_poll_frames_are_byte_identical) ... ok
+test_radio_model_does_not_claim_any_track_proves_radio (test_cross_tracks.PollAndSafetyGateTests.test_radio_model_does_not_claim_any_track_proves_radio) ... ok
+test_simulator_mode_is_owner_gated_and_rejected_by_idle_audit (test_cross_tracks.PollAndSafetyGateTests.test_simulator_mode_is_owner_gated_and_rejected_by_idle_audit) ... ok
+test_false_sync_then_valid_frame_recovers_on_all_decoders (test_cross_tracks.ResyncAndDecoderTests.test_false_sync_then_valid_frame_recovers_on_all_decoders) ... ok
+test_live_reply_and_push_classification (test_cross_tracks.ResyncAndDecoderTests.test_live_reply_and_push_classification) ... ok
+test_docs_and_test_outputs_exist (test_cross_tracks.StaticSafetyScanTests.test_docs_and_test_outputs_exist) ... ok
+test_production_modules_do_not_import_hardware_modules (test_cross_tracks.StaticSafetyScanTests.test_production_modules_do_not_import_hardware_modules) ... ok
+test_host_joystick_forces_neutral_on_timeout (test_cross_tracks.WatchdogParityTests.test_host_joystick_forces_neutral_on_timeout) ... ok
+test_mobile_default_rejects_public_claim_and_infinite_timeout (test_cross_tracks.WatchdogParityTests.test_mobile_default_rejects_public_claim_and_infinite_timeout) ... ok
+test_mobile_mapper_forces_neutral_and_handles_backwards_clock (test_cross_tracks.WatchdogParityTests.test_mobile_mapper_forces_neutral_and_handles_backwards_clock) ... ok
+test_rc3_bridge_watchdog_neutral_and_strict_mode_gate (test_cross_tracks.WatchdogParityTests.test_rc3_bridge_watchdog_neutral_and_strict_mode_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.057s
+
+OK
