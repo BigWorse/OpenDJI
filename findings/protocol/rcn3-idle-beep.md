@@ -3,7 +3,7 @@
 **Datum:** 2026-12-27 (uppdaterad efter adversarial review)  
 **Spår:** Track 6 — RC-N3 inaktivitets-beepp/mute (offline/statiskt)  
 **Branch:** `track/rcn3-idle-beep` mergad in i `prep/o4-final` (historisk worktree `/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/rcn3-idle-beep`)  
-**Status:** offline/statisk. Kontrollern är avstängd och urkopplad. Inga hårdvaruoperationer, ingen USB/ADB/serial/pyusb-öppning, inga skrivningar mot RC-N3/G2/G3/N3/O4 har gjorts i detta spår. Endast lästa lokala findings/loggar och offline-kod/tester i denna worktree.  
+**Status:** offline/statisk. Kontrollern är avstängd och urkopplad. Inga hårdvaruoperationer, ingen USB/ADB/serial/pyusb-öppning, inga skrivningar mot RC-N3/G2/G3/N3/O4 har gjorts i detta spår. Endast lästa lokala findings/loggar och offline-kod/tester i denna katalog (mergad i `prep/o4-final`).  
 **Etiketter:** `LIVE` = egen live-log från tidigare session (2026-12-25); `STATIC` = lokal statisk analys/kommandotabell; `PUBLIC/EXTERNAL` = publik manual/forum/artikel/teardown/FCC; `HYPOTHESIS` = inte verifierat för RC-N3.
 
 ---

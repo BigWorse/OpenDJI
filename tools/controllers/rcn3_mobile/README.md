@@ -21,7 +21,7 @@ enabled for offline demos/tests, reports still carry `AXES_UNVERIFIED` /
 ## Run offline tests
 
 ```sh
-# from the worktree root
+# from the repository root
 python3 -m unittest discover -s tools/controllers/rcn3_mobile/tests -v
 ```
 

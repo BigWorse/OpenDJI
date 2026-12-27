@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from typing import Union
 
 # Reuse the repository's single DUML v1 framing implementation instead of
-# duplicating CRC code.  The path is relative to this file in the worktree.
+# duplicating CRC code.  The path is relative to this file in the checkout.
 _TOOLS_DIR = pathlib.Path(__file__).resolve().parents[2]
 _DUML_DIR = _TOOLS_DIR / "duml"
 if str(_DUML_DIR) not in sys.path:

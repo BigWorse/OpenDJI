@@ -362,6 +362,11 @@ class ResyncAndDecoderTests(unittest.TestCase):
             events = mobile.feed(stream)
             self.assertEqual(len(events), 1, total)
             self.assertEqual(bytes(events[0].payload), b"\x28\x0a\x00\x00\x64\x01")
+            mobile_byte = RcN3Decoder()
+            mobile_byte_events = []
+            for b in stream:
+                mobile_byte_events.extend(mobile_byte.feed(bytes([b])))
+            self.assertEqual(len(mobile_byte_events), 1, total)
 
             idle = idle_core.analyze_replay_bytes(stream, source="false-sync")
             self.assertTrue(idle.ok, total)
@@ -375,6 +380,16 @@ class ResyncAndDecoderTests(unittest.TestCase):
             self.assertEqual(len(frames), 1, total)
             self.assertEqual(malformed, 0, total)
             self.assertGreaterEqual(inc.resync_skips, 1)
+            inc_byte = idle_core.IncrementalDUMLDecoder()
+            frames_byte = []
+            malformed_byte = 0
+            for b in stream:
+                f, m = inc_byte.feed(bytes([b]))
+                frames_byte.extend(f)
+                malformed_byte += m
+            self.assertEqual(len(frames_byte), 1, total)
+            self.assertEqual(malformed_byte, 0, total)
+            self.assertGreaterEqual(inc_byte.resync_skips, 1)
 
     def test_false_sync_bogus_crc8_recovers_on_all_decoders(self):
         valid = encode(Frame(0x06, 0x0A, 1, 0x20, 0x06, 0x1E, b"\x28\x0a\x00\x00\x64\x01"))
@@ -458,8 +473,9 @@ class WatchdogParityTests(unittest.TestCase):
         gamepad = rc3_bridge.VirtualGamepad(watchdog_timeout_s=0.25)
         gamepad.start(0.0)
         moved_rc3 = rc3_bridge.encode_stick_payload([1684, 364, 1024, 1024, 1024], mode=3)
-        gamepad.feed_stick_bytes(moved_rc3, 0.10)
-        self.assertIsNotNone(gamepad.tick(0.36))
+        # Exact binary-boundary arithmetic: 0.25 - 0.0 == 0.25 -> neutral.
+        gamepad.feed_stick_bytes(moved_rc3, 0.0)
+        self.assertIsNotNone(gamepad.tick(0.25))
         self.assertTrue(gamepad.neutral_latched)
 
     def test_mobile_mapper_forces_neutral_and_handles_backwards_clock(self):
@@ -712,16 +728,16 @@ class StaticSafetyScanTests(unittest.TestCase):
         for path in expected:
             self.assertTrue(path.is_file(), path)
             self.assertGreater(path.stat().st_size, 200, path)
-        outputs = [
-            CONTROLLERS / "rcn3_host" / "test-output.txt",
-            CONTROLLERS / "rcn3_mobile" / "TEST_RESULTS.txt",
-            CONTROLLERS / "rc3_bridge" / "tests" / "test-output.txt",
-            CONTROLLERS / "rcn3_radio_model" / "test-output.txt",
-            CONTROLLERS / "rcn3_idle" / "test-results.txt",
-            CONTROLLERS / "rc_spoof_offline" / "test-output.txt",
-            CONTROLLERS / "cross_tests" / "test-output.txt",
-        ]
-        for path in outputs:
+        outputs = {
+            CONTROLLERS / "rcn3_host" / "test-output.txt": 60,
+            CONTROLLERS / "rcn3_mobile" / "TEST_RESULTS.txt": 49,
+            CONTROLLERS / "rc3_bridge" / "tests" / "test-output.txt": 32,
+            CONTROLLERS / "rcn3_radio_model" / "test-output.txt": 70,
+            CONTROLLERS / "rcn3_idle" / "test-results.txt": 51,
+            CONTROLLERS / "rc_spoof_offline" / "test-output.txt": 40,
+            CONTROLLERS / "cross_tests" / "test-output.txt": 25,
+        }
+        for path, expected_count in outputs.items():
             self.assertTrue(path.is_file(), path)
             text = path.read_text(encoding="utf-8")
             if path.parent.name == "cross_tests":
@@ -729,10 +745,8 @@ class StaticSafetyScanTests(unittest.TestCase):
                 # require non-empty output here to avoid a read/write race.
                 self.assertGreater(len(text), 0, str(path))
                 continue
-            self.assertRegex(
-                text, r"\b(OK|test_rc_core: OK|Ran \d+ tests?|passed|PASS)",
-                str(path),
-            )
+            self.assertIn(f"Ran {expected_count} tests", text, str(path))
+            self.assertRegex(text, r"\bOK\b", str(path))
 
     def test_ci_workflow_runs_new_controller_suites(self):
         workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(

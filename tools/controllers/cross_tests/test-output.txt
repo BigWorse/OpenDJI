@@ -25,6 +25,6 @@ test_mobile_mapper_forces_neutral_and_handles_backwards_clock (test_cross_tracks
 test_rc3_bridge_watchdog_neutral_and_strict_mode_gate (test_cross_tracks.WatchdogParityTests.test_rc3_bridge_watchdog_neutral_and_strict_mode_gate) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 0.117s
+Ran 25 tests in 0.129s
 
 OK

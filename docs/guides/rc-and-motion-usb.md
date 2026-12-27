@@ -19,7 +19,7 @@ $PY tools/controllers/rc_usb_probe.py raw 30 --out motion3.bin
 |---|---|---|---|
 | RC 2 (`rc331`, QCS5430) | `2ca3:1021` | IF0 vendor bulk (subclass `0x43`), IF1 MTP, IF2 ADB stays offline | DUML: heartbeats `00/81`, `00/82`; `00/00`, `00/01`, `00/09`, `00/42` answer `0x01` |
 | RM-series smart controller | `2ca3:1023` | vendor bulk, EP `0x02`/`0x83` | DUML carrying stick positions |
-| RC Motion 3 (observed 2026-12-25) | `2ca3:1021` (same PID as RC 2; disambiguate by interfaces) | IF0 `ff/43/01` bulk EP `0x01` OUT / `0x81` IN, maxpkt 64; IF1 `ff/43/01` no endpoints; full speed 12 Mbps; `iProduct` `USB Composite Device`, `iSerial` `123456789FEDCBA` | No response to DUML `0x0A -> 0x0D` probes `00/00`, `00/01`, `00/09`, `00/42`, `00/0B`; `listen` 5 s = 0 frames — use `raw`/`usbmon` |
+| RC Motion 3 (observed 2026-12-25) | `2ca3:1021` (same PID as RC 2; disambiguate by interfaces) | IF0 `ff/43/01` bulk EP `0x01` OUT / `0x81` IN, maxpkt 64; IF1 `ff/43/01` no endpoints; full speed 12 Mbps; `iProduct` `USB Composite Device`, `iSerial` `123456789FEDCBA` | No response to DUML `0x0A -> 0x0D` probes `00/00`, `00/01`, `00/09`, `00/42` (a historical `00/0B` was also sent then; now forbidden/refused — do not repeat) ; `listen` 5 s = 0 frames — use `raw`/`usbmon` |
 | Goggles (stock) | `2ca3:0020` | RNDIS + mass storage + DUML + ACM when rooted | DUML to `0x1C`/`0xBC` |
 
 `duml` sends from `0x0A` (PC) to `0x0D` (RC). It only sends the read-only

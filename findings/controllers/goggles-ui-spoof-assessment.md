@@ -1,6 +1,6 @@
 # Adversariell bedömning: Goggles UI/state-spoof för RC3/Manual (Track 4)
 
-**Datum:** 2026-12-27 (uppdaterad efter review, commit på `track/goggles-ui-spoof`)  
+**Datum:** 2026-12-27 (uppdaterad efter review; mergad från `track/goggles-ui-spoof` till `prep/o4-final`)  
 **Omfattning:** offline/statisk analys och host-tester. Ingen hårdvara, USB, ADB,
 `/dev`-öppning, RF eller skrivning till goggles/RC/N3/G2/G3/O4 har använts.
 **Etiketter:** **LIVE** = observerat på enhet i tidigare spår; **STATIC** =
