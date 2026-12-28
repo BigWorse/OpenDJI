@@ -1,4 +1,4 @@
-﻿# Makefile -- nRF52840 DJI 2.4G ESB sniffer firmware
+# Makefile -- nRF52840 DJI 2.4G ESB sniffer firmware
 #
 # Two supported toolchains, both produce the same binary:
 #
@@ -22,15 +22,17 @@
 
 TARGET  := sniffer
 BUILD   := build
-SRCS    := sniffer_main.c sniffer_core.c hw_nrf52840.c startup.c libc_min.c
+SRCS    := sniffer_main.c sniffer_core.c hw_nrf52840.c startup.c libc_min.c crypto_sim.c usb_cdc.c
 LDSCRIPT:= nrf52840.ld
 
 ifeq ($(ZIG),1)
   PYTHON ?= python
   CC      := $(PYTHON) -m ziglang cc
+  OBJCOPY := $(PYTHON) -m ziglang objcopy
   ARCH    := -target thumb-freestanding-eabi -mcpu=cortex_m4
 else
   CC      := arm-none-eabi-gcc
+  OBJCOPY := arm-none-eabi-objcopy
   ARCH    := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft
 endif
 
@@ -61,12 +63,10 @@ $(BUILD)/$(TARGET).elf: $(OBJS) $(LDSCRIPT) | $(BUILD)
 	$(CC) $(OBJS) $(LDFLAGS) -o $@
 
 $(BUILD)/$(TARGET).hex: $(BUILD)/$(TARGET).elf
-	objcopy -O ihex $< $@ 2>/dev/null || cp $< $@.elf && $(PYTHON) -c "print('use: zig cc objcopy fallback')" || true
-	@test -f $@ || (echo "ERROR: objcopy not found; use 'arm-none-eabi-objcopy -O ihex $< $@'" && false)
+	$(OBJCOPY) -O ihex $< $@
 
 $(BUILD)/$(TARGET).bin: $(BUILD)/$(TARGET).elf
-	objcopy -O binary $< $@ 2>/dev/null || cp $< $@.raw
-	@test -f $@ || (echo "ERROR: objcopy not found; use 'arm-none-eabi-objcopy -O binary $< $@'" && false)
+	$(OBJCOPY) -O binary $< $@
 
 size: $(BUILD)/$(TARGET).elf
 	arm-none-eabi-size $(BUILD)/$(TARGET).elf 2>/dev/null || ls -l $(BUILD)/$(TARGET).elf

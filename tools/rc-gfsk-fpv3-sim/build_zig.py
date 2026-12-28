@@ -20,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "build")
-SRCS = ["sniffer_core.c", "hw_nrf52840.c", "startup.c", "sniffer_main.c", "libc_min.c"]
+SRCS = ["sniffer_core.c", "hw_nrf52840.c", "startup.c", "sniffer_main.c", "libc_min.c", "crypto_sim.c", "usb_cdc.c"]
 LDSCRIPT = "nrf52840.ld"
 OUT = "sniffer"
 
@@ -63,7 +63,7 @@ def run(cmd):
         raise SystemExit(f"command failed ({p.returncode}): {' '.join(cmd)}")
 
 
-def elf_to_bin(path: str) -> bytes:
+def elf_to_bin(path: str) -> tuple[bytes, int]:
     """Minimal ELF32 little-endian -> flat binary (loadable segments only)."""
     data = open(path, "rb").read()
     if data[:4] != b"\x7fELF":
