@@ -13,6 +13,7 @@ and [message route map](g3-mb-route-map.md).
 | [`protocol/duml-and-duss.md`](duml-and-duss.md) | DUML v1 + iAP2/CAN demux, DUSS `logiid2packid`, service & `mb_route_table` map, `duss_event_shell` (`00/89`→`00/8a`), `setup_usb.sh`, AOA `0x53` | ✅ |
 | [`protocol/duml-commands-reference.md`](duml-commands-reference.md) | 404 DUML commands extracted from DJI Fly 1.21.8 | ✅ |
 | [`protocol/zv901-integra-upgrade-walk.md`](zv901-integra-upgrade-walk.md) | Integra (ZV901) unauthenticated FileTrans + upgrade-service verbs driving the complete stock update ceremony over USB; `signimgs/` mv-wipe behavior, IM*H/RSA-3072 signature boundary, verify-fail janitor | ✅ live fw 01.11 |
+| [`controllers/rcn3-usb-evidence-matrix.md`](../controllers/rcn3-usb-evidence-matrix.md) | RC-N3 / RC151 USB-DUML offline validator: verified identities/states vs unknown input polling, fixture coverage, write risks | ⚠️ offline fixtures + LIVE probe cross-references |
 | [`firmware/zv901-firmware-matrix.md`](../firmware/zv901-firmware-matrix.md) | Integra (ZV901) live-unit identity, module containers, Pigeon chunk maps, TBIE key status, ZV900 deltas | ⚠ live unit + cache headers; download catalog pending |
 
 ## Field hosts
