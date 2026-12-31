@@ -4,6 +4,14 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2026-12-30
+
+See [30 December 2026](log/2026-12-30.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| Motion 3 (RC221) link peculiarities encoded as an offline validator + explicit state machine (identity `rc221`→type 5, stick mode 6 vs RC3 mode 3, peer-record notation trap, ~198 Hz cadence, freq mode 14, signal-percent fields; valid/invalid/truncated/out-of-order verdicts; observed/inferred/unknown labels; DUML v1 CRCs reconciled to reflected 0x8C/0x8408 and cross-checked byte-exact vs `tools/duml`; synthetic fixtures only). | **STATIC + REPLAY** | [Motion 3 link FSM and validator](protocol/motion3-link-fsm.md) |
+
 ## 2026-12-29
 
 See [29 December 2026](log/2026-12-29.md).

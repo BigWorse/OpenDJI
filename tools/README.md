@@ -37,6 +37,9 @@ For DJI Goggles 2 (G2, `ZV900`), see the [Pigeon tools](pigeon/README.md) and [G
 
 - [`tools/integra-walk/README.md`](integra-walk/README.md) — unauthenticated FileTrans push + upgrade-service walk (enter/negotiate/finish) driving the stock update ceremony over raw DUML on USB interface 4 (pyusb/libusb0); live-verified on Integra fw 01.11. See [Integra upgrade-walk finding](../findings/protocol/zv901-integra-upgrade-walk.md).
 
+### `tools/controllers/motion3_link/` — Motion 3 (RC221) offline link validator
+- [`tools/controllers/motion3_link/README.md`](controllers/motion3_link/README.md) — read-only log/frame validator + explicit state machine for the documented Motion 3 ↔ N3/G3 GFSK link (WL `0x69` / RM `0x96` / v1 `0x55`, `0x01/0x02`, `0x06/0x05`), with observed/inferred/unknown field labels, valid/invalid/truncated/out-of-order verdicts, synthetic fixtures and 31 host tests. See [Motion 3 link FSM finding](../findings/protocol/motion3-link-fsm.md).
+
 ### `tools/rc-gfsk-fpv3-sim/` — nRF52840 FPV3 GFSK RC Simulator
 - [`tools/rc-gfsk-fpv3-sim/README.md`](rc-gfsk-fpv3-sim/README.md) — bare-metal Seeed XIAO nRF52840 RC-side simulator for the FPV3 2.4 GHz GFSK link (S13 stick/button block, 0x0605 calibration stream, USB CDC console); protocol notes in [FPV3 GFSK RC link](../findings/rc-gfsk-fpv3-sim.md).
 - `tools/rc-gfsk-fpv3-sim/build_zig.py` — portable `zig cc` build (or `make ZIG=1`); `build_xiao.py` targets the XIAO UF2 layout.
