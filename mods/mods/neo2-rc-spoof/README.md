@@ -92,7 +92,7 @@ entry does not make it default-on.
 
 ## Build / tests (no hardware required)
 
-- Host C test: `sh test_host.sh` (gcc only, tmp under `/tmp/opencode`).
+- Host C test: `sh test_host.sh` (gcc only, tmp under `$TMPDIR` or `/tmp`).
 - Offline UI/state simulator + adversarial tests (40 tests):
   `sh tools/controllers/rc_spoof_offline/run_tests.sh`
   (from repo root) or `python3 -m unittest -v

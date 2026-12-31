@@ -561,7 +561,7 @@ class SafeFileAccessTests(unittest.TestCase):
                 read_regular_file_bytes("/dev/zero")
 
     def test_fifo_and_symlink_to_chardev_rejected_without_open(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             fifo = os.path.join(td, "a.fifo")
             os.mkfifo(fifo)
             link = os.path.join(td, "null.link")
@@ -603,7 +603,7 @@ class SafeFileAccessTests(unittest.TestCase):
                 self.assertIn("rejected", err.getvalue().lower(), args)
 
     def test_cli_rejects_fifo_replay_without_open(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             fifo = os.path.join(td, "a.fifo")
             os.mkfifo(fifo)
             with mock.patch("builtins.open", side_effect=AssertionError("must not open")), \
@@ -617,7 +617,7 @@ class SafeFileAccessTests(unittest.TestCase):
 
 class RecorderAndTermiosTests(unittest.TestCase):
     def test_timestamped_recorder_log_replays_as_wall_clock_reliable(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             log = pathlib.Path(td) / "passive.log"
             events = pathlib.Path(td) / "events.txt"
             events.write_text("EVENT beep\n", encoding="utf-8")
@@ -646,7 +646,7 @@ class RecorderAndTermiosTests(unittest.TestCase):
             self.assertEqual([e["name"] for e in d["events"]], ["beep", "auto-off"])
 
     def test_recorder_malformed_chunk_logs_malformed_event(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             log = pathlib.Path(td) / "passive.log"
             with DUMLLogRecorder(log, start_wall=0.0, start_mono=0.0) as rec:
                 rec.record_bytes(b"\x55\x05\x00\x00\xff", 0.0, 0.0)
@@ -669,7 +669,7 @@ class RecorderAndTermiosTests(unittest.TestCase):
         self.assertEqual(args[2], saved)
 
     def test_passive_serial_uses_ordonly_logs_timestamps_and_restores_tty(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             log = pathlib.Path(td) / "passive.log"
             events = pathlib.Path(td) / "events.txt"
             events.write_text("", encoding="utf-8")
@@ -775,7 +775,7 @@ class CliAndStaticSafetyTests(unittest.TestCase):
         self.assertIn("06/1e status pushes", cp.stdout)
 
     def test_cli_stop_exit_code(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        with tempfile.TemporaryDirectory() as td:
             log = pathlib.Path(td) / "bad.txt"
             log.write_text(
                 "[0.000] TX 2a->06 seq=0x5300 t=0x40 0x06/0xf7 [0B] \n", encoding="utf-8"
@@ -801,23 +801,25 @@ class CliAndStaticSafetyTests(unittest.TestCase):
         self.assertIn("only valid together", cp4.stderr)
 
     def test_cli_passive_dry_run_never_opens_or_writes(self) -> None:
-        with mock.patch("builtins.open", side_effect=AssertionError("must not open")), \
-             mock.patch("os.open", side_effect=AssertionError("must not open")):
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                rc = cli.main(
-                    [
-                        "--passive-serial",
-                        "/dev/fake-no-open",
-                        "--yes-passive-readonly",
-                        "--passive-log",
-                        "/tmp/opencode/should-not-exist.log",
-                        "--dry-run",
-                    ]
-                )
-        self.assertEqual(rc, 0)
-        self.assertIn("DRY RUN", buf.getvalue())
-        self.assertFalse(pathlib.Path("/tmp/opencode/should-not-exist.log").exists())
+        with tempfile.TemporaryDirectory() as td:
+            log_path = pathlib.Path(td) / "should-not-exist.log"
+            with mock.patch("builtins.open", side_effect=AssertionError("must not open")), \
+                 mock.patch("os.open", side_effect=AssertionError("must not open")):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cli.main(
+                        [
+                            "--passive-serial",
+                            "/dev/fake-no-open",
+                            "--yes-passive-readonly",
+                            "--passive-log",
+                            str(log_path),
+                            "--dry-run",
+                        ]
+                    )
+            self.assertEqual(rc, 0)
+            self.assertIn("DRY RUN", buf.getvalue())
+            self.assertFalse(log_path.exists())
 
     def test_cli_list_policy_and_print_tier_a(self) -> None:
         cp = self._run_cli("--list-policy")

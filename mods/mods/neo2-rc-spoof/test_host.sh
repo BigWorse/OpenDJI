@@ -2,7 +2,7 @@
 # Host test for neo2-rc-spoof pure core (x86-64, no device, no NDK).
 set -eu
 cd "$(dirname "$0")"
-TMPBASE="${TMPDIR:-/tmp/opencode}"
+TMPBASE="${TMPDIR:-/tmp}"
 mkdir -p "$TMPBASE"
 OUT="$(mktemp "$TMPBASE/odji_neo2_rc_core_test.XXXXXX")"
 trap 'rm -f "$OUT"' EXIT
