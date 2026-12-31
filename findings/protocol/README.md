@@ -9,6 +9,7 @@ and [message route map](g3-mb-route-map.md).
 
 | Document | Summary | Status |
 |---|---|---|
+| [`protocol/motion3-link-fsm.md`](motion3-link-fsm.md) | Motion 3 (RC221) link peculiarities vs Neo 2/RC3: `rc221`→type 5, stick mode 6 vs 3, GFSK peer-record notation trap, ~198 Hz cadence, freq mode 14, signal-percent fields; offline log/frame validator + explicit FSM with observed/inferred/unknown labels | ⚠️ STATIC + REPLAY (offline tool, 31 tests; hardware gates listed) |
 | [`protocol/duml-and-duss.md`](duml-and-duss.md) | DUML v1 + iAP2/CAN demux, DUSS `logiid2packid`, service & `mb_route_table` map, `duss_event_shell` (`00/89`→`00/8a`), `setup_usb.sh`, AOA `0x53` | ✅ |
 | [`protocol/duml-commands-reference.md`](duml-commands-reference.md) | 404 DUML commands extracted from DJI Fly 1.21.8 | ✅ |
 | [`protocol/zv901-integra-upgrade-walk.md`](zv901-integra-upgrade-walk.md) | Integra (ZV901) unauthenticated FileTrans + upgrade-service verbs driving the complete stock update ceremony over USB; `signimgs/` mv-wipe behavior, IM*H/RSA-3072 signature boundary, verify-fail janitor | ✅ live fw 01.11 |
