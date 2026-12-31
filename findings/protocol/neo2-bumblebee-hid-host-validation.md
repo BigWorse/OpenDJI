@@ -86,11 +86,14 @@ hardware therefore remain **open** until a fresh raw capture (PC
     beyond the diagnostic threshold); only an explicit `disconnect()`
     fails safe. Link loss cannot be inferred from evdev silence.
 
-Related existing work not redone here: the evdev-level `getevent` parser and
-canonical mapper `tools/controllers/bumblebee_hid.py` with its 9 tests exists
-as an uncommitted change-set in another worktree and on the local backup
-branch `backup/research-n3-firmware-premigration`; this tool complements it at
-the descriptor/report level and with stream-robustness validation.
+Related companion work: the evdev-level `getevent` parser and canonical mapper
+`tools/controllers/bumblebee_hid.py` with its 10 tests is included in this
+integration branch (originally from local live-evidence branch
+`backup/research-n3-firmware-premigration`); this tool complements it at the
+descriptor/report level and with stream-robustness validation. The live
+findings on that branch also record the 68-byte descriptor hex transcription
+in `findings/controllers/neo2-rc-spoof-live.md`; it remains an unverified
+transcription pending a fresh raw capture.
 
 ## Verification
 
