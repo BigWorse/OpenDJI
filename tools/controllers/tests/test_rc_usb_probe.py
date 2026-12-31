@@ -112,5 +112,20 @@ class CmdRawTests(unittest.TestCase):
             self.assertEqual(call["timeout"], 250)
 
 
+class ForbiddenRouteTests(unittest.TestCase):
+    def test_00_0b_reboot_is_not_in_default_probes(self):
+        self.assertIn((0x00, 0x0B), probe.FORBIDDEN_ROUTES)
+        routes = [(cs, ci) for _label, cs, ci, _payload in probe.DEFAULT_PROBES]
+        self.assertNotIn((0x00, 0x0B), routes)
+
+    def test_send_frame_refuses_00_0b_before_device_write(self):
+        class FailDevice:
+            def write(self, *_args, **_kwargs):
+                raise AssertionError("device write must not happen")
+
+        with self.assertRaises(PermissionError):
+            probe.send_frame(FailDevice(), 0x01, 0x0D, 0x00, 0x0B, b"")
+
+
 if __name__ == "__main__":
     unittest.main()
