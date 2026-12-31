@@ -29,9 +29,13 @@ with the fixed probe before drawing conclusions from such a capture.
 | RC Motion 3 | not documented publicly | unknown until enumerated | unknown — use `raw` |
 | Goggles (stock) | `2ca3:0020` | RNDIS + mass storage + DUML + ACM when rooted | DUML to `0x1C`/`0xBC` |
 
-`duml` sends from `0x0A` (PC) to `0x0D` (RC). A single `0x01` byte back is the
-"not authorised" answer, not a failure — the interface still answers, which is
-what `dji-rc-joystick` exploits to read sticks without root.
+`duml` sends from `0x0A` (PC) to `0x0D` (RC) using only the read-only allowlist
+(`00/00`, `00/01`, `00/09`, `00/42`). `00/0B` is
+`uav_general_set_reboot_device` / "Reboot Chip" and is **refused** (historical
+"date/time" labels in old logs were wrong; never send it as a probe). A single
+`0x01` byte back is the "not authorised" answer, not a failure — the interface
+still answers, which is what `dji-rc-joystick` exploits to read sticks without
+root.
 
 ## Motion 3
 
