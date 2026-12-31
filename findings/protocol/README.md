@@ -22,3 +22,9 @@ The [field controller](../../tools/field/README.md) has its own usage guide.
 | Document | Summary | Status |
 |---|---|---|
 | [`protocol/otg-host-and-field-control.md`](otg-host-and-field-control.md) | USB-C dual-role hosting (debugfs `mode`, Type-C/TCPM, VBUS regulator), stock `2ca3:0020` composition (RNDIS + mass storage + DUML), rooted `acm,adb`, radio die `2ca3:1020`, and the `tools/field` controller; N3 goggles-side host role/control corrected in [N3 USB host/OTG baseline](../digital-video/n3-usb-host-otg-baseline.md) | ⚠️ host-side + ✅ live N3 host baseline |
+
+## USB HID controllers
+
+| Document | Summary | Status |
+|---|---|---|
+| [`protocol/neo2-bumblebee-hid-host-validation.md`](neo2-bumblebee-hid-host-validation.md) | Host-side HID report descriptor parser (signed semantics, Push/Pop, padding), strict input report decoder, Bumblebee profile check and evdev stream validator with independent synthetic descriptors/event streams (axes 0..2048 center 1024, SB 3-position mode, SF arm state only, aux/dial decoupling, malformed reports, disconnect/reconnect, inactivity diagnostics that never fail safe); HID/hardware evidence matrix — no raw Bumblebee descriptor capture is tracked, N3 capture remains a hardware gate | ⚠️ host-side **REPLAY** + **EXTERNAL** (untracked Alioth note) |

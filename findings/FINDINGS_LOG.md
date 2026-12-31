@@ -4,6 +4,14 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2026-12-30
+
+See [30 December 2026](log/2026-12-30.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **Host-side HID descriptor/evdev validation tooling for the Neo 2 / Bumblebee track, plus an evidence review: no raw Bumblebee report descriptor capture is tracked in the repository.** New host-only tool parses HID report descriptors (strict/tolerant, signed item/field semantics, Push/Pop stack, Constant padding), decodes raw input reports strictly, checks a candidate descriptor against the Bumblebee reference profile, and validates evdev event streams with descriptor-driven ranges (axes 0..2048 center 1024, SB three-position mode, SF arm switch state only, aux/dial decoupling, malformed reports, disconnect/reconnect, inactivity diagnostics that never fail safe on evdev silence) — 40 synthetic tests pass. The only descriptor evidence is an unverified 68-byte hex transcription in an untracked local Alioth note with three size-0 Logical Minimum anomalies; N3/G3 capture remains a hardware gate. | **REPLAY** · **EXTERNAL** · **STATIC** | [Neo 2 / Bumblebee host-side HID validation](protocol/neo2-bumblebee-hid-host-validation.md) |
+
 ## 2026-12-29
 
 See [29 December 2026](log/2026-12-29.md).
