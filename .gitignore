@@ -46,3 +46,5 @@ tools/integra-walk/logs/
 **/flight_record/
 **/*.DAT
 **/DJIFlightRecord*
+
+!tools/controllers/motion3_link/fixtures/motion3_session.log

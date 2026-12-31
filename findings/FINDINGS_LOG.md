@@ -4,6 +4,24 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2026-12-31
+
+See [31 December 2026](log/2026-12-31.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **RC Bridge (1403 radio) static handoff and Neo 2 / ELRS / RC Bridge status.** G3/N3 radio apps share SPI/UART pins and app vector base with TinkerGlass RC Bridge (`RCBR/2.5`, G3-only); binaries diverge by large shifts; N3 port/recovery, SPI `0x407` count, drive bit and N3 host integration remain untested. Neo 2 O4 control uses live-verified `0x01/0x02` → host `0x0e00` (Sparrow2 HIGH_TRA) props-off mode path; hardened `odji-rc-spoof` is bench-only/not flight-safe; PR #129 FPV3 S13/nRF52840 simulator is merged; six-track offline branch preserved at tag `archive/elrs-neo2-offline-20261227`. | **STATIC** handoff + **LIVE** prior bench reference + **REPLAY/OFFLINE** | [RC Bridge handoff](controllers/rc-bridge-nrf-handoff.md), [Neo 2/ELRS/RC Bridge status](controllers/neo2-elrs-rc-bridge-status.md), [FPV3 GFSK RC link](rc-gfsk-fpv3-sim.md) |
+
+## 2026-12-30
+
+See [30 December 2026](log/2026-12-30.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **Host-side HID descriptor/evdev validation tooling for the Neo 2 / Bumblebee track, plus an evidence review: no raw Bumblebee report descriptor capture is tracked in the repository.** New host-only tool parses HID report descriptors (strict/tolerant, signed item/field semantics, Push/Pop stack, Constant padding), decodes raw input reports strictly, checks a candidate descriptor against the Bumblebee reference profile, and validates evdev event streams with descriptor-driven ranges (axes 0..2048 center 1024, SB three-position mode, SF arm switch state only, aux/dial decoupling, malformed reports, disconnect/reconnect, inactivity diagnostics that never fail safe on evdev silence) — 40 synthetic tests pass. The only descriptor evidence is an unverified 68-byte hex transcription in an untracked local Alioth note with three size-0 Logical Minimum anomalies; N3/G3 capture remains a hardware gate. | **REPLAY** · **EXTERNAL** · **STATIC** | [Neo 2 / Bumblebee host-side HID validation](protocol/neo2-bumblebee-hid-host-validation.md) |
+| Motion 3 (RC221) link peculiarities encoded as an offline validator + explicit state machine (identity `rc221`→type 5, stick mode 6 vs RC3 mode 3, peer-record notation trap, ~198 Hz cadence, freq mode 14, signal-percent fields; valid/invalid/truncated/out-of-order verdicts; observed/inferred/unknown labels; DUML v1 CRCs reconciled to reflected 0x8C/0x8408 and cross-checked byte-exact vs `tools/duml`; synthetic fixtures only). | **STATIC + REPLAY** | [Motion 3 link FSM and validator](protocol/motion3-link-fsm.md) |
+| **RC-N3 / RC151 USB-DUML offline parser/validator delivered.** `tools/controllers/rcn3_usb_validate.py` walks LogicLink wrappers (`55 cc 49 57 <u32le len>`) and raw DUML v1 streams, checks crc8/crc16, and classifies the documented routes. | ⚠️ REPLAY (offline) | [RC-N3 USB evidence matrix](controllers/rcn3-usb-evidence-matrix.md) |
+
 ## 2026-12-29
 
 See [29 December 2026](log/2026-12-29.md).
