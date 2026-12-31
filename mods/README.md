@@ -97,6 +97,7 @@ status.
 | Mod | What it does | Status |
 |---|---|---|
 | [`duml-probe`](mods/duml-probe/README.md) | Syscall-only read-only DUML v1 frame counter and transport observer (`LD_PRELOAD`) | `STATIC` |
+| [`neo2-rc-spoof`](mods/neo2-rc-spoof/README.md) | Goggles UI/state spoof hooks for RC3/Motion 3 identity, link/GFSK state and 13-byte stick injection; **UI/state only**, not radio/air relay; offline ARM/failsafe gate and simulator | `STATIC` (not deployed/tested) |
 | [`duss-probe`](mods/duss-probe/README.md) | Inline/PLT hook capturing WMS `0x510003` link-state DUSS events | `HOST` (`test_host.sh` pass) |
 | [`ftp-creds-watch`](mods/ftp-creds-watch/README.md) | Device-side marker paired with host-side `mods/host/ftp_creds_watch.py` | `STATIC` |
 | [`memfd-probe`](mods/memfd-probe/README.md) | Syscall-only probe for `memfd_create` labels, `dlopen` on memfd, and ELF64 loading | `STATIC` |

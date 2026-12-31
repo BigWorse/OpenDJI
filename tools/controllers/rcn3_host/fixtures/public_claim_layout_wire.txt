@@ -1,0 +1,10 @@
+# SYNTHETIC public-claim layout fixtures (NOT captured from our device;
+# built from the same public offset table as the decoder, so these do not
+# independently prove the offsets/CRC on hardware).
+# Used only to exercise decoder candidate handling / opt-in mapping.
+# 06/01 38B public claim: 5x u16 LE at offsets 13/16/19/22/25, idle 1024
+553304c2062a0060800601000000000000000000000000000004009406006c0100000400b0040000000000000000000000a353
+# 06/27 58B public claim: mode byte 28=0x10, buttons byte 29=0x04
+5547044f062a0160800627000000000000000000000000000000000000000000000000000000001004000000000000000000000000000000000000000000000000000000008d88
+# 06/1e 19B public claim: battery byte 15=77
+5520047b060a010020061e0000000000000000000000000000004d000000101e

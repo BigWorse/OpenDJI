@@ -6,8 +6,11 @@ What it does, in increasing depth:
   --list      enumerate every DJI USB device (VID 2ca3) with its descriptor tree,
               interfaces and endpoints.  Safe, no I/O on the device.
   --duml      talk DUML to the controller on its vendor interface: handshake,
-              version, firmware version, activation, date/time.  Read-only
-              commands only; nothing here enters upgrade mode.
+              version, firmware version, activation.  Read-only allowlisted
+              commands only; nothing here enters upgrade mode.  ``00/0B`` is
+              NOT read-only: it is uav_general_set_reboot_device / "Reboot
+              Chip" and is refused here (historical "date/time" label was
+              wrong; do not repeat).
   --listen    decode every DUML frame the controller sends for N seconds
               (heartbeats, and 06/AE stick-state broadcasts if the model has them)
   --raw       dump the vendor interface to a file with a timestamp per read,
@@ -19,6 +22,9 @@ Needs pyusb:  python3 -m venv ~/venvs/dji-rc && ~/venvs/dji-rc/bin/pip install p
 Notes from public reverse-engineering (see docs/guides/rc-and-motion-usb.md):
   * RC 2 (rc331, QCS5430) enumerates as 2ca3:1021 with IF0 vendor bulk
     (subclass 0x43) carrying DUML, IF1 MTP, IF2 ADB that stays offline.
+    RC Motion 3 shares 2ca3:1021 but exposes only IF0 vendor bulk (EP 0x01 /
+    0x81, maxpkt 64) and a no-endpoint IF1; the standard DUML probes have not
+    answered on Motion 3, so disambiguate by interface layout.
   * RM-series smart controllers enumerate as 2ca3:1023 and also carry DUML on
     the vendor bulk interface, which is how dji-rc-joystick reads sticks.
   * Command replies of 0x01 on 00/0x sections are the "not authorised" answer;
@@ -46,7 +52,7 @@ except Exception:  # pragma: no cover - keeps --list usable without the lib
 
 VID_DJI = 0x2CA3
 KNOWN = {
-    0x1021: "RC 2 (rc331, QCS5430)",
+    0x1021: "RC 2 / RC Motion 3 family (disambiguate by interfaces)",
     0x1023: "RM-series smart controller (APQ8053)",
     0x0020: "Goggles (stock composition)",
     0x1020: "Internal die / aircraft link",
@@ -146,9 +152,31 @@ def open_device(pid: int | None, iface: int | None, timeout_ms: int):
 SEQ = [0]
 
 
+#: Routes that are NOT read-only probes and must never be sent by this tool.
+FORBIDDEN_ROUTES = {
+    (0x00, 0x0B): (
+        "uav_general_set_reboot_device / 'Reboot Chip' (historical "
+        "'date/time' label was wrong; owner-gated/forbidden)"
+    ),
+}
+
+#: Read-only DUML probes sent by ``duml`` (never contains FORBIDDEN_ROUTES).
+DEFAULT_PROBES = (
+    ("handshake", 0x00, 0x00, b""),
+    ("get version", 0x00, 0x01, b""),
+    ("get fw version", 0x00, 0x09, b""),
+    ("activation", 0x00, 0x42, b""),
+)
+
+
 def send_frame(dev, ep_out: int, receiver: int, cs: int, ci: int, payload: bytes = b"") -> bytes:
     if encode is None:
         sys.exit("DUML library missing (tools/duml)")
+    if (cs & 0xFF, ci & 0xFF) in FORBIDDEN_ROUTES:
+        raise PermissionError(
+            f"refusing forbidden DUML route {cs:02x}/{ci:02x}: "
+            f"{FORBIDDEN_ROUTES[(cs & 0xFF, ci & 0xFF)]}"
+        )
     SEQ[0] = (SEQ[0] + 1) & 0xFFFF
     fr = Frame(sender=0x0A, receiver=receiver, seq=SEQ[0], cmd_type=0x40,
                cmd_set=cs, cmd_id=ci, payload=payload)
@@ -195,14 +223,7 @@ def read_for(dev, ep_in: int, seconds: float, sink=None, quiet=False) -> list:
 def cmd_duml(args) -> int:
     dev, num, ep_out, ep_in = open_device(args.pid, args.iface, args.timeout)
     print(f"Device {dev.idVendor:04x}:{dev.idProduct:04x} {KNOWN.get(dev.idProduct, '')} IF{num}")
-    probes = [
-        ("handshake", 0x00, 0x00, b""),
-        ("get version", 0x00, 0x01, b""),
-        ("get fw version", 0x00, 0x09, b""),
-        ("activation", 0x00, 0x42, b""),
-        ("date/time", 0x00, 0x0B, b""),
-    ]
-    for label, cs, ci, payload in probes:
+    for label, cs, ci, payload in DEFAULT_PROBES:
         print(f"[{label}]")
         try:
             send_frame(dev, ep_out, args.target, cs, ci, payload)

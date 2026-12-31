@@ -1,0 +1,37 @@
+test_compat_matrix_core_facts_and_length_ambiguity (test_rc3_bridge.CompatibilityAndCliTests.test_compat_matrix_core_facts_and_length_ambiguity) ... ok
+test_offline_cli_smoke_and_rejection_paths (test_rc3_bridge.CompatibilityAndCliTests.test_offline_cli_smoke_and_rejection_paths) ... ok
+test_rc_n3_25_byte_payload_is_not_an_rc3_stick_payload (test_rc3_bridge.CompatibilityAndCliTests.test_rc_n3_25_byte_payload_is_not_an_rc3_stick_payload) ... ok
+test_calibration_profiles_map_center_and_endpoints (test_rc3_bridge.HidMapperTests.test_calibration_profiles_map_center_and_endpoints) ... ok
+test_mode2_endpoints_directions_and_inversion (test_rc3_bridge.HidMapperTests.test_mode2_endpoints_directions_and_inversion) ... ok
+test_neutral_report_and_byte_layout (test_rc3_bridge.HidMapperTests.test_neutral_report_and_byte_layout) ... ok
+test_raw_payload_is_attached_to_report (test_rc3_bridge.HidMapperTests.test_raw_payload_is_attached_to_report) ... ok
+test_tail_layouts_buttons_and_heartbeat (test_rc3_bridge.HidMapperTests.test_tail_layouts_buttons_and_heartbeat) ... ok
+test_tx_modes_1_to_4_hardcoded_axis_assignments (test_rc3_bridge.HidMapperTests.test_tx_modes_1_to_4_hardcoded_axis_assignments) ... ok
+test_bool_and_type_validation_in_encoders_and_duss_warnings (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_bool_and_type_validation_in_encoders_and_duss_warnings) ... ok
+test_channel_bit_bleed_is_isolated (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_channel_bit_bleed_is_isolated) ... ok
+test_duss_25_layout_and_tail_warning (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_duss_25_layout_and_tail_warning) ... ok
+test_extract_rm_frame_offsets_and_scan (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_extract_rm_frame_offsets_and_scan) ... ok
+test_golden_duss25_flags_vector (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_golden_duss25_flags_vector) ... ok
+test_golden_public_idle_payload_direct_classification (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_golden_public_idle_payload_direct_classification) ... ok
+test_golden_public_idle_rm_frame (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_golden_public_idle_rm_frame) ... ok
+test_golden_public_other0_is_payload_matched_not_checksum_high_byte (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_golden_public_other0_is_payload_matched_not_checksum_high_byte) ... ok
+test_golden_rm_frame_with_nonzero_checksum_high_byte (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_golden_rm_frame_with_nonzero_checksum_high_byte) ... ok
+test_other0_payload_with_flags_bit0_is_still_other0 (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_other0_payload_with_flags_bit0_is_still_other0) ... ok
+test_pack_unpack_endpoints_center_and_offsets (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_pack_unpack_endpoints_center_and_offsets) ... ok
+test_raw_decode_mode_bits_3_4_6_and_unknown (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_raw_decode_mode_bits_3_4_6_and_unknown) ... ok
+test_rm_wrapper_malformed_and_data_type (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_rm_wrapper_malformed_and_data_type) ... ok
+test_strict_classification_rejects_flags_modes_and_out_of_range (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_strict_classification_rejects_flags_modes_and_out_of_range) ... ok
+test_wrong_lengths_and_type_validation (test_rc3_bridge.ProtocolGoldenAndLayoutTests.test_wrong_lengths_and_type_validation) ... ok
+test_feed_stick_payload_and_bytes_cannot_bypass_classification (test_rc3_bridge.SimulatorTests.test_feed_stick_payload_and_bytes_cannot_bypass_classification) ... ok
+test_malformed_safe_api_and_monotonic_time_validation (test_rc3_bridge.SimulatorTests.test_malformed_safe_api_and_monotonic_time_validation) ... ok
+test_nonstick_at_1hz_does_not_reset_watchdog_or_channels (test_rc3_bridge.SimulatorTests.test_nonstick_at_1hz_does_not_reset_watchdog_or_channels) ... ok
+test_other0_unknown_and_bad_checksum_hold_last_good (test_rc3_bridge.SimulatorTests.test_other0_unknown_and_bad_checksum_hold_last_good) ... ok
+test_simulator_valid_range_opt_in (test_rc3_bridge.SimulatorTests.test_simulator_valid_range_opt_in) ... ok
+test_start_resets_stats_and_rejects_unsupported_protocol_modes (test_rc3_bridge.SimulatorTests.test_start_resets_stats_and_rejects_unsupported_protocol_modes) ... ok
+test_watchdog_before_first_stick_and_exact_timeout_boundary (test_rc3_bridge.SimulatorTests.test_watchdog_before_first_stick_and_exact_timeout_boundary) ... ok
+test_watchdog_neutral_after_timeout_and_recovery (test_rc3_bridge.SimulatorTests.test_watchdog_neutral_after_timeout_and_recovery) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.009s
+
+OK

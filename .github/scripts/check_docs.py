@@ -136,7 +136,7 @@ ENGLISH_TEXT_MIGRATION = {
     "tools/controllers/rc_usb_probe.py": (
         {"1dd0cb2b291651ef1bf84d7e608074f1d3d0141b",
          "a94e5469b0dcb4e504242ee1d850e138aaa72dfe"},
-        "818f520dec4eac72a2c467367ad9c6679c909ad1",
+        "a48c1dcaa22f86c520409dee2f410e3efa5cd2e0",
     ),
     "tools/controllers/rc_watch.sh": (
         {"32fa60ba994315c176ff535430de9a334ff65228"},

@@ -11,6 +11,7 @@
 | What are the O4 TDD numerology, bandwidth codes, framing and cross-device matrix? | [O4 TDD and baseband tables](o4-tdd-and-baseband.md) | `STATIC` + `LIVE` (G3 / N3 / O4 AU / SDR 2) |
 | How do we prepare owned O4 / O4 Pro bench and drone tests? | [O4 drill-down and drone test plan](o4-drone-test-plan.md) | Preparation (no new live O4 Pro run yet) |
 | What else is in scope: Motion 3 / RC-N3, G3 non-binding aircraft, O4+/Avata 360? | [Scope additions](scope-additions.md) | Scope and test questions only |
+| Which O4+ radio variants exist and why do some O3/O4/O4+ aircraft not bind to G3? | [O4+ / Avata 360 and G3 binding](o4plus-avata360-g3-binding.md) | Public survey + local G3 1600 capture (no new pairing test) |
 | What did third-party receivers observe? | [Video-link measurements](o4-link-phy.md) · [CSV](data/o4-phy.csv) | Aircraft IQ recordings |
 | Why might recorded motion jump? | [Gyro metadata](o4-gyro-telemetry.md) | External reports about air-side MP4 files |
 | Can other video reach the display? | [Digital video paths](../digital-video/README.md) | Receiver and display evidence by model |
