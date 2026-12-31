@@ -4,6 +4,14 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2026-12-31
+
+See [31 December 2026](log/2026-12-31.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **RC Bridge (1403 radio) static handoff and Neo 2 / ELRS / RC Bridge status.** G3/N3 radio apps share SPI/UART pins and app vector base with TinkerGlass RC Bridge (`RCBR/2.5`, G3-only); binaries diverge by large shifts; N3 port/recovery, SPI `0x407` count, drive bit and N3 host integration remain untested. Neo 2 O4 control uses live-verified `0x01/0x02` → host `0x0e00` (Sparrow2 HIGH_TRA) props-off mode path; hardened `odji-rc-spoof` is bench-only/not flight-safe; PR #129 FPV3 S13/nRF52840 simulator is merged; six-track offline branch preserved at tag `archive/elrs-neo2-offline-20261227`. | **STATIC** handoff + **LIVE** prior bench reference + **REPLAY/OFFLINE** | [RC Bridge handoff](controllers/rc-bridge-nrf-handoff.md), [Neo 2/ELRS/RC Bridge status](controllers/neo2-elrs-rc-bridge-status.md), [FPV3 GFSK RC link](rc-gfsk-fpv3-sim.md) |
+
 ## 2026-12-30
 
 See [30 December 2026](log/2026-12-30.md).
