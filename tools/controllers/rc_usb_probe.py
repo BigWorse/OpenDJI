@@ -9,7 +9,7 @@ What it does, in increasing depth:
               version, firmware version, activation.  Read-only allowlisted
               commands only; nothing here enters upgrade mode.  ``00/0B`` is
               NOT read-only: it is uav_general_set_reboot_device / "Reboot
-              Chip" and is refused here (historical "date/time" label was
+              Chip" and is refused here (the historical "date/time" label was
               wrong; do not repeat).
   --listen    decode every DUML frame the controller sends for N seconds
               (heartbeats, and 06/AE stick-state broadcasts if the model has them)
@@ -22,9 +22,6 @@ Needs pyusb:  python3 -m venv ~/venvs/dji-rc && ~/venvs/dji-rc/bin/pip install p
 Notes from public reverse-engineering (see docs/guides/rc-and-motion-usb.md):
   * RC 2 (rc331, QCS5430) enumerates as 2ca3:1021 with IF0 vendor bulk
     (subclass 0x43) carrying DUML, IF1 MTP, IF2 ADB that stays offline.
-    RC Motion 3 shares 2ca3:1021 but exposes only IF0 vendor bulk (EP 0x01 /
-    0x81, maxpkt 64) and a no-endpoint IF1; the standard DUML probes have not
-    answered on Motion 3, so disambiguate by interface layout.
   * RM-series smart controllers enumerate as 2ca3:1023 and also carry DUML on
     the vendor bulk interface, which is how dji-rc-joystick reads sticks.
   * Command replies of 0x01 on 00/0x sections are the "not authorised" answer;
@@ -52,7 +49,7 @@ except Exception:  # pragma: no cover - keeps --list usable without the lib
 
 VID_DJI = 0x2CA3
 KNOWN = {
-    0x1021: "RC 2 / RC Motion 3 family (disambiguate by interfaces)",
+    0x1021: "RC 2 (rc331, QCS5430)",
     0x1023: "RM-series smart controller (APQ8053)",
     0x0020: "Goggles (stock composition)",
     0x1020: "Internal die / aircraft link",

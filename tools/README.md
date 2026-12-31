@@ -37,6 +37,15 @@ For DJI Goggles 2 (G2, `ZV900`), see the [Pigeon tools](pigeon/README.md) and [G
 
 - [`tools/integra-walk/README.md`](integra-walk/README.md) — unauthenticated FileTrans push + upgrade-service walk (enter/negotiate/finish) driving the stock update ceremony over raw DUML on USB interface 4 (pyusb/libusb0); live-verified on Integra fw 01.11. See [Integra upgrade-walk finding](../findings/protocol/zv901-integra-upgrade-walk.md).
 
+### `tools/controllers/motion3_link/` — Motion 3 (RC221) offline link validator
+- [`tools/controllers/motion3_link/README.md`](controllers/motion3_link/README.md) — read-only log/frame validator + explicit state machine for the documented Motion 3 ↔ N3/G3 GFSK link (WL `0x69` / RM `0x96` / v1 `0x55`, `0x01/0x02`, `0x06/0x05`), with observed/inferred/unknown field labels, valid/invalid/truncated/out-of-order verdicts, synthetic fixtures and 40 host tests. See [Motion 3 link FSM finding](../findings/protocol/motion3-link-fsm.md).
+
+### `tools/controllers/` — Controller offline validators
+- `tools/controllers/bumblebee_hid.py` + `tests/test_bumblebee_hid.py` — evdev `getevent` parser and canonical Bumblebee RC state mapper (CH1–8, SB/SF, buttons/dials; 10 host tests; offline/REPLAY).
+- `tools/controllers/hid_descriptor.py` — HID report descriptor parser/decoder, Bumblebee profile check and evdev stream validator (synthetic/REPLAY; no device access). See [Neo 2 / Bumblebee HID validation](../findings/protocol/neo2-bumblebee-hid-host-validation.md).
+- `tools/controllers/rcn3_usb_validate.py` — RC-N3/RC151 USB-DUML raw and LogicLink-wrapper offline validator; fixtures in `tools/controllers/tests/fixtures/rcn3_usb/`. See [RC-N3 USB evidence matrix](../findings/controllers/rcn3-usb-evidence-matrix.md).
+- `tools/controllers/tests/test_rc_usb_probe.py` — host tests for the controller USB probe, including refusal of forbidden `00/0B` reboot probe.
+
 ### `tools/rc-gfsk-fpv3-sim/` — nRF52840 FPV3 GFSK RC Simulator
 - [`tools/rc-gfsk-fpv3-sim/README.md`](rc-gfsk-fpv3-sim/README.md) — bare-metal Seeed XIAO nRF52840 RC-side simulator for the FPV3 2.4 GHz GFSK link (S13 stick/button block, 0x0605 calibration stream, USB CDC console); protocol notes in [FPV3 GFSK RC link](../findings/rc-gfsk-fpv3-sim.md).
 - `tools/rc-gfsk-fpv3-sim/build_zig.py` — portable `zig cc` build (or `make ZIG=1`); `build_xiao.py` targets the XIAO UF2 layout.

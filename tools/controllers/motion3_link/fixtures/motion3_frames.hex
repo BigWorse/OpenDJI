@@ -1,0 +1,43 @@
+# SYNTHETIC byte fixtures for tools/controllers/motion3_link - REPLAY only.
+# Derived from the documented frame layouts (see README.md in this directory and
+# the finding findings/protocol/motion3-link-fsm.md). No bytes were captured from
+# a device. v1 frames use the repo-validated DUML v1 CRCs (reflected 0x8C seed
+# 0x77 / reflected 0x8408 seed 0x3692; see tools/duml/duml/frame.py) and are
+# cross-checked byte-exact against that codec in the tests.
+# Run: validate.py --format hex motion3_frames.hex
+# WL 0x69 pair-start request, payload 04 00 00 01 (SYNTHETIC)
+0000: 69 48 56 05 04 00 00 01
+# WL 0x69 with total_len 3 (INVALID_LENGTH, SYNTHETIC)
+0000: 69 43 56 00
+# WL 0x69 payload 01 00 00 00 with corrupted checksum (INVALID_CHECKSUM, SYNTHETIC)
+0000: 69 48 56 fe 01 00 00 00
+# WL 0x69 with 1-byte payload (short payload, must not throw, SYNTHETIC)
+0000: 69 45 56 00 00
+# RM 0x96 data_type 2 stick frame, 13-byte 0x01/0x02 body, mode 6, neutral 1024 channels (SYNTHETIC)
+0000: 96 14 00 97 00 02 10 00 00 04 20 00 01 08 40 00
+0010: 18 00 00 00
+# RM 0x96 data_type 2 stick frame, mode 3 (RC3, SYNTHETIC)
+0000: 96 14 00 8c 00 02 11 00 00 04 20 00 01 08 40 00
+0010: 0c 00 00 00
+# RM 0x96 data_type 1 event, body = v1/DUML 00/ff seq 5 (SYNTHETIC, reflected CRCs)
+0000: 96 14 00 1e 03 01 01 55 0d 04 33 0d 01 05 00 00
+0010: 00 ff aa c7
+# RM 0x96 data_type 1 event, v1 seq 3 after seq 5 (OUT_OF_ORDER, SYNTHETIC)
+0000: 96 14 00 da 02 01 02 55 0d 04 33 0d 01 03 00 00
+0010: 00 ff 32 fc
+# RM 0x96 data_type 9 (UNSUPPORTED, SYNTHETIC)
+0000: 96 0d 00 0c 00 09 03 00 00 00 00 00 00
+# RM 0x96 data_type 2 with 10-byte body (STICK_LEN_MISMATCH, SYNTHETIC)
+0000: 96 11 00 14 00 02 12 00 00 00 00 00 00 00 00 00
+0010: 00
+# RM 0x96 data_type 1 with 5-byte body (v1 total < 13 -> INVALID_LENGTH, no throw, SYNTHETIC)
+0000: 96 0c 00 68 00 01 04 55 0a 04 00 00
+# CROSS-IMPL: v1 frame 55 0d 04 33 0d 01 05 00 00 00 ff aa c7 (byte-exact tools/duml encode of 0d->01 seq=5 00/ff; repo codec + Android strict accept it)
+0000: 96 14 00 22 03 01 05 55 0d 04 33 0d 01 05 00 00
+0010: 00 ff aa c7
+# RM 0x96 stick frame truncated after 10 bytes (pairs with next block, SYNTHETIC)
+0000: 96 14 00 97 00 02 10 00 00 04
+# remainder of the truncated frame (SYNTHETIC)
+0000: 20 00 01 08 40 00 18 00 00 00
+# garbage bytes then valid WL pair-cancel (RESYNC + VALID, SYNTHETIC)
+0000: 00 11 22 69 48 56 06 04 00 00 02

@@ -1,0 +1,45 @@
+# SYNTHETIC log fixture for tools/controllers/motion3_link - REPLAY only.
+# Every line is derived from a format string quoted in the source documents
+# (main-branch findings/protocol/n3-gfsk-motion3-re.md and neo2-rc3-spoof.md;
+# fix/neo2-rc-failsafe worktree findings/controllers/neo2-rc-spoof-live.md).
+# No line was copied from a live device log; values are illustrative.
+# Run: validate.py --format log motion3_session.log
+
+# --- link_mgr: no peer yet, query_peer_rc_info runs about every 1 s
+# --- peer ack creates the 40-byte record: sta=3, type=6 (hardcoded), model=4, flags|=7
+gfsk_link_mgr_dump_peer_dev: link_mgr: query_peer_rc_ack tag=event, sn/hash-id/type/model/sta [7E7XM2J0031K3B, aaf79afe, 6, 4, 3]
+# --- link up: update_peer_dev writes sta=1 into +0x00 AND +0x0a (model mirrors sta)
+gfsk_dev_mgr_update_dev: link_mgr: update_peer_dev tag=event, sta curr/new[3 -> 1]
+gfsk_link_mgr_dump_peer_dev: link_mgr: period tag=period, sn/hash-id/type/model/sta [7E7XM2J0031K3B, aaf79afe, 6, 1, 1]
+dev_mgr: rf/rssi1/2[...] rc-sta[1] ... rc[7E7XM2J0031K3B, aaf79afe, 6][1]
+# --- before identity is set, consumers see an invalid rc_type
+specialRemoteControl ... rc_ctrl->rc_type invalid
+# --- identity: getFpvRCInfoSync (peer_host 0xd01, msg_id 0xff) reply matched by strstr
+getFpvRCInfoSync(): peer_host=0xd01, msg_id:0xff -> NAVI rc221 20240812|110759
+device_info RC is rc221
+updateRCInfo: rc type change from 0 to 5
+# --- link/signal percent fields observed on the linked Neo 2 baseline
+RCConnectionHandler: RCSignalPercent: rcSignalPercent=90, rc2GlsSignalPercent=90, gls2UavSignalPercent=90, Flag1=1, Flag2=1
+RCSignalPercent: ... isGfskSupported 1, StandardRCConnected 0, isStandardRcOwnFlightAuth 0
+# --- stick forwarding: mode 6 (Motion 3) at ~198 Hz, seq_id increments per call
+gfsk_agent: stick_proc: gfsk_stick_fwd, freq: 198Hz, curr seq_id: 4021, stick mode: 6
+gfsk_agent: stick_proc: gfsk_stick_fwd, freq: 198Hz, curr seq_id: 4022, stick mode: 6
+gfsk_agent: stick_proc: gfsk_stick_fwd, freq: 199Hz, curr seq_id: 4023, stick mode: 6
+gfsk_agent: stick_proc: gfsk_stick_fwd, freq: 198Hz, curr seq_id: 4021, stick mode: 6
+# --- drop-condition frame (w8&0x1c)==0x1c, msg[0]&1, !(msg[12]&2)
+gfsk_agent: stick_proc: gfsk_stick_fwd, drop
+# --- error lines the agent itself emits
+gfsk_data_io_task: invalid pkt checksum 0x12, calc checksum 0x34
+gfsk_data_io_task: not support data type: 9
+gfsk_stick_fwd: invalid msg_len: 10, should be: 13
+# --- RC3 (rc171) contrast: goggles-side SpecialManager saw mode 3 from the spoof
+SpecialManager:stick mode changed from 255 to 3
+# --- frequency mode: area CE priority [14,12,13], live mode 14 dual carrier 2407/10 + 2469/8
+gfsk_dev_mgr_rm_update_ctrl_info_by_area_code: area[1, CE] def-mode/r_num[14, 2] fm-changed[0->14] fm-info[14, 2403-2411, 2466-2472]
+freq report: frequency mode 14
+# --- pairing sub-state: DUSS 06/2f op 1 (start), then data_type-4 ack clears pair_action
+[PAIR][STATUS]:pairing op_code: 1 from host: 0x1c00, seq: 7, pair_state: 1
+gfsk_dev_mgr_pair_ack: get succ ack of sub cmdid: 0x4
+# --- link lost: sta back to 0, SN/flags cleared (old sta was not 3 before)
+gfsk_dev_mgr_update_dev: link_mgr: update_peer_dev tag=event, sta curr/new[1 -> 0]
+dev_mgr: rf/rssi1/2[...] rc-sta[0] ... rc[7E7XM2J0031K3B, aaf79afe, 6][0]
