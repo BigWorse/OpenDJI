@@ -1,9 +1,13 @@
 # On-device `dji_fw_verify` firmware-decrypt oracle (`IM*H` / `UFIE`)
 
 **Status: ✅ live on the bench ZV900 (Goggles 2, `01.12.0000` / `10.00.81.84`,
-2026-12-23) for a `2803` module and all 15 public ZV900 `2805` builds; ✅ live
+2026-12-23/25) for own `2803`, signed-only `zv900.cfg.sig`, `01.12` `2805` and
+all 15 public ZV900 `2805` builds; ✅ live
 on the bench ZV300 (Goggles N3) for the `UFIE`-sealed `01.00.1100` and
-`01.00.1300` `2805` builds (2026-12-24).**
+`01.00.1300` `2805` builds (2026-12-24), and on stock `01.00.1300`/build
+`38448` for own `1403`, `zv300.cfg.sig` and `2805` (2026-12-25); ✅ live on
+Goggles 3 `38460` for own `1403`, `2803` and `zv902.cfg.sig` (2026-12-25);
+✅ live on O4 Air Unit `29696` for `za530.cfg.sig` (2026-12-25).**
 
 The stock `/system/bin/dji_fw_verify` CLI on a rooted device decrypts signed
 `IM*H` firmware modules and writes their plaintext chunk to `-o` **without
@@ -154,6 +158,98 @@ filesystem; use a unique scratch directory on partitions with enough free
 space (for example input on `/blackbox/system/` and output on `/data` or
 `/blackbox` when free), then remove both files.
 
+### ZV300 N3 2026-12-25 live validation (`1300` build `38448`)
+
+On stock rooted Goggles N3 (`e3t_zv300`, build `38448`, `10.00.67.15`, slot 2,
+`u:r:su:s0`, Enforcing, `boot_id`
+`9545f76b-364e-44f5-8868-89c9bd4b8945`), the stock CLI decrypted the device's
+own `01.00.1300` modules and signed-only config without flashing or changing
+partitions:
+
+| Input | CLI `-n/-c` | Output | MD5 (matches cfg) |
+|---|---|---:|---|
+| `zv300_1403_v48.00.07.47_20260113.pro.fw.sig` (88,128 B) | `1403/1403` | 87,512 B | `9e2d3733e01957b48de0023076f7d69e` (`md5_unsign`) |
+| `zv300.cfg.sig` (3,360 B) | `0000/0000` | 2,752 B XML (`<?xml version="1`) | `73a29a569b72cd89cda72031eca02614` (content hash) |
+| `zv300_2805_v10.00.67.15_20261019.ar0.pro.fw.sig` (295,949,920 B) | `2805/2805` | 295,949,302 B (`PK\x03\x04`) | `c98c86efdfee4925e632cef4846cabaa` (`md5_unsign`) |
+
+The `2805` decrypt took 21.88 s with `ion_create size: 0x2000000`; input was
+on `/blackbox` and output on `/data`, then both were removed. The two small
+outputs were pulled to the host and matched their device MD5 values. This
+confirms N3's own `1300` TA works on the `1300` build (the earlier 2026-12-24
+`1300` `2805` oracle run had been performed on the `0900` slot); no partition,
+slot, `/system` or `/vendor` write was made.
+
+### ZV902 G3 2026-12-25 live validation (`1403`)
+
+On rooted Goggles 3 (`e3t_zv902`, build `38460`, `10.00.67.17`, SD-OS,
+`uid=0`, Permissive), the stock CLI decrypted the G3's own official
+`1403` module (`zv902_1403_v48.00.00.84_20260114.pro.fw.sig`, container
+68,288 B) without flashing:
+
+```text
+/system/bin/dji_fw_verify -n 1403 -c 1403 -o <scratch>/out_1403.bin <scratch>/in_1403.sig
+verify pass
+RC=0
+output 67,652 B, MD5 2c227b4b35c0cbba261ce7ea2de0afd1
+```
+
+The MD5 matches the G3 `zv902.cfg.sig` `md5_unsign` entry. A second G3
+own-module run decrypted `2803` (`zv902_2803_v22.11.11.52_20231213.pro.fw.sig`,
+146,560 B) to 145,944 B MD5 `3394e7dfb5ab7ba0ce183d9a60bca71a`, also matching
+`md5_unsign`. The signed-only config `zv902.cfg.sig` (`-n 0000 -c 0000`)
+also decrypted to 3,847 B XML beginning `<?xml version="1`, MD5
+`176b3610c5b6c679581a1d3cb6150a00`. Host-pulled copies matched the device
+outputs byte-for-byte; the device-side scratch directory was removed
+afterwards. No partition, slot, `/system` or `/vendor` write was made. This
+closes the G3 own-package oracle gap noted in earlier passes; cross-model G2
+modules still must not be assumed to decrypt.
+
+### ZV900 2026-12-25 live validation (`01.12.0000`, G2 build `19109`)
+
+On rooted stock Goggles 2 (`e3t_zv900`, build `19109`, `10.00.81.84`, slot 2,
+`uid=0`, `u:r:su:s0`, `boot_id`
+`ee45ae06-6591-405b-9af1-c53280181d35`, USB `2ca3:0021` `uvc,bulk,adb`), the
+stock CLI decrypted the device's own current `01.12.0000` packages without
+flashing:
+
+| Input | CLI `-n/-c` | Output | MD5 (matches cfg) |
+|---|---|---:|---|
+| `zv900.cfg.sig` (3,200 B) | `0000/0000` | 2,562 B XML (`<?xml version="1`) | `efc83aa614f4bd43f013aa488db7858e` |
+| `zv900_2803_v34.08.30.02_20220830.pro.fw.sig` (164,128 B) | `2803/2803` | 163,492 B (Lattice CPLD header `ff 00 "Lattice…"`) | `037241cca65d64078f86b79f7243f5ac` (`md5_unsign`) |
+| `zv900_2805_v10.00.81.84_20250226.pro.fw.sig` (232,292,512 B) | `2805/2805` | 232,291,903 B (`PK\x03\x04`) | `1f01ab9e26d3e2fe57e6e53156b5aabb` (`md5_unsign`) |
+
+The `2805` decrypt used `ion_create size: 0x2000000` and took 19.73 s; input
+and output were on `/blackbox` and were removed afterwards. The small outputs
+were pulled to the host and their MD5s matched the device values. `/data` and
+`/blackbox` free space returned to baseline, `boot_id` stayed unchanged, and no
+partition, slot, `/system` or `/vendor` write was made. The TEE nodes
+`/dev/tee0` (`248:0`) and `/dev/teepriv0` (`248:16`) were present; TA sessions
+opened successfully (`fw_util_verify_init/update/final open session success`).
+
+### O4 Air Unit 2026-12-25 live validation (`cfg` only)
+
+On a USB-only O4 Air Unit (`e3t_za530`, build `29696`, `10.00.17.07`, slot 2,
+`androidboot.mode=Charger`, Enforcing, no battery), root ADB was enabled
+session-only through the `19/31` `dji_blackbox` handler at dst `0x1D`/src
+`0x0A` (planted script removed afterwards). Stock `/system/bin/dji_fw_verify
+-n 0000 -c 0000` decrypted the signed-only `za530.cfg.sig` (2,080 B) to
+1,469 B XML (`<?xml version="1"`), MD5
+`c418494b7a19c1d1499b9e3ad6c30013`; the host-pulled copy matched and the
+scratch directory was removed. `/dev/tee0` and `/dev/tzlog` were present and
+the TA session opened.
+
+The full signed `0802` module (`za530_0802_v10.00.17.07_20260414.ar1.pro.fw.sig`,
+166,730,816 B; cfg `md5_unsign`
+`1fd76a35c490ab4df6141060d72d73fb`) was **not** decrypted in this pass:
+the largest free writable user partition was `/blackbox` at 114 MB (input is
+~159 MiB), `/data`/`/cache` are smaller, and the 184 MB `/mnt` tmpfs and `/dev` devtmpfs are
+not writable by the `su` domain. Powering O4 externally with USB connected
+produced `androidboot.mode=normal` with the same four TAs and no keyrepo
+image, but storage remained 103–114 MB free at most, so `0802` is still
+pending a writable 167 MB scratch area or streaming input path. No partition,
+slot, `/system` or `/vendor` write was made; `boot_id` stayed unchanged per
+boot.
+
 ## 3. Safe operating bounds
 
 - **Prerequisite:** root ADB/TEE access on the device (`uid=0`, `/dev/tee0`
@@ -194,12 +290,15 @@ assume that keys, TA policy or the `UFIE` key family are shared across models.
   shells out to `dji_fw_verify -n %s -c %s -o %s '%s'` in the same way. Live
   validation on 2026-12-24 unlocked both `UFIE`-sealed `2805` builds
   (`01.00.1100` and `01.00.1300`) with output sizes/MD5s matching their
-  `zv300.cfg.sig` `md5_unsign` values (see the N3 table above).
-- **Goggles 3 (`ZV902`):** the analogous `dji_fw_verify`/TA path should be
-  checked against a G3's own packages before claiming support. A G3 used as an
-  oracle for G2 `E3T`/`UFIE` modules was measured to reject them with
-  `0xFFFF0007` (bad state); cross-model keys are not shared. G3 packages and
-  other `enc_key` types need their own live verification.
+  `zv300.cfg.sig` `md5_unsign` values (see the N3 table above). On 2026-12-25,
+  the current `01.00.1300`/build `38448` own TA also decrypted its `1403`,
+  signed-only `zv300.cfg.sig` and `2805` package with matching hashes.
+- **Goggles 3 (`ZV902`):** own-package support is **LIVE-verified** on build
+  `38460`/`10.00.67.17` (`1403`, 67,652 B, MD5
+  `2c227b4b35c0cbba261ce7ea2de0afd1` matching G3 cfg `md5_unsign`). A G3 used as
+  an oracle for G2 `E3T`/`UFIE` modules was measured to reject them with
+  `0xFFFF0007` (bad state); cross-model keys are not shared. Other G3 packages
+  and `enc_key` types remain per-package verification.
 - **Other rooted DJI Android AP devices (including air units):** expect the
   same pattern where the stock update stack calls `dji_fw_verify` and the
   firmware TA is present. Each model can have a different TA UUID, key family,

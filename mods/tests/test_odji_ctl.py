@@ -201,7 +201,8 @@ class ManifestTests(unittest.TestCase):
         mod = load_module()
         m = mod.load_manifest(MANIFEST)
         self.assertEqual(m.schema, 1)
-        self.assertEqual(len(m.mods), 22)
+        self.assertEqual(len(m.mods), 23)
+        self.assertIn("neo2-rc-spoof", m.mods)
         # every table key is the id, every dep exists
         for key, entry in m.mods.items():
             self.assertEqual(key, entry.id)

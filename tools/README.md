@@ -73,6 +73,15 @@ For DJI Goggles 2 (G2, `ZV900`), see the [Pigeon tools](pigeon/README.md) and [G
 - `tools/rescue/n3_rescue.py` — state classification (`detect`), pre-flight `backup` (wraps `safe_restore`), `rearm` (boot-hook re-arming from root adb), `verify`, `slot show|switch` (writes via `dji_services` RCE or `sys_perf` shell with readback), `recovery`, `lk-logs`, `matrix` — companion to `findings/root-and-security/rescue-matrix.md`; offline host tests in `tools/rescue/test_n3_rescue.py`.
 - `tools/rescue/assets/boot-adb.sh`, `assets/usb_adb.sh` — v2 persistence scripts (restored from the archived `artifacts/permaroot/` after the repo cleanup).
 
+### `tools/controllers/` — RC-N3 / RC3 offline controller tracks
+- [`tools/controllers/rcn3_host/README.md`](controllers/rcn3_host/README.md) — RC-N3 DUML stream decoder/resync, read-only poll frames, virtual joystick model with neutral-on-timeout watchdog, dry-run Linux uinput backend; owner-gated `06/24 01/00`; offline tests.
+- [`tools/controllers/rcn3_mobile/README.md`](controllers/rcn3_mobile/README.md) — Android USB-OTG + BLE-HID/ESP32 bridge prototype: receive-only DUML parser, 17-byte HID report/C header, watchdog, fail-safe PUBLIC_CLAIM handling and risk report; offline tests.
+- [`tools/controllers/rc3_bridge/README.md`](controllers/rc3_bridge/README.md) — FPV RC3 13-byte stick payload / 20-byte RM `0x96` / 25-byte DUSS decoder, RC3 HID mapper/simulator, compatibility matrix and FunctionFS/LD_PRELOAD design; offline tests.
+- [`tools/controllers/rc_spoof_offline/README.md`](controllers/rc_spoof_offline/README.md) — Goggles UI/state spoof offline simulator and host tests; pairs with `mods/mods/neo2-rc-spoof/` and [UI spoof assessment](../findings/controllers/goggles-ui-spoof-assessment.md).
+- [`tools/controllers/rcn3_radio_model/`](controllers/rcn3_radio_model/model.py) — Offline RC-N3-as-radio gap model; see [radio-spoof feasibility](../findings/protocol/rcn3-radio-spoof-feasibility.md) (no radio claim).
+- [`tools/controllers/rcn3_idle/README.md`](controllers/rcn3_idle/README.md) — Offline idle-beep/`06/1e` interval meter, Tier A allowlist/forbidden-write audit, regular-file guard and guarded passive read-only logger; see [idle-beep report](../findings/protocol/rcn3-idle-beep.md).
+- [`tools/controllers/cross_tests/README.md`](controllers/cross_tests/README.md) — Cross-track offline parity/safety-gate/watchdog tests across all six tracks.
+
 ### `tools/field/`
 - [`tools/field/README.md`](field/README.md) — field controller and N3 USB census.
 - `tools/field/n3_usb_census.py` — read-only N3 USB/OTG/role/driver census over root ADB (`--live`, `--selftest`, JSON output); tests in `tools/field/tests/test_n3_usb_census.py`; see [N3 USB host/OTG baseline](../findings/digital-video/n3-usb-host-otg-baseline.md).
