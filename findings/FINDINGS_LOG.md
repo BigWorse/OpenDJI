@@ -4,6 +4,14 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2026-12-30
+
+See [30 December 2026](log/2026-12-30.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **RC-N3 / RC151 USB-DUML offline parser/validator delivered.** `tools/controllers/rcn3_usb_validate.py` walks LogicLink wrappers (`55 cc 49 57 <u32le len>`) and raw DUML v1 streams, checks crc8/crc16, and classifies the documented routes. | ⚠️ REPLAY (offline) | [RC-N3 USB evidence matrix](controllers/rcn3-usb-evidence-matrix.md) |
+
 ## 2026-12-29
 
 See [29 December 2026](log/2026-12-29.md).

@@ -19,6 +19,7 @@
 | [O3 and O4 support](firmware/o3-compat-on-goggles.md) | Official compatibility across G2, G3 and N3 |
 | [Firmware](firmware/README.md) | Build matrices, media and device observations |
 | [Protocols and USB](protocol/README.md) | Controller communications and field hosts |
+| [Controllers](controllers/README.md) | RC-N3 / RC151 USB states, DUML v1 validator fixtures and evidence matrix |
 | [FPV3 GFSK RC link](rc-gfsk-fpv3-sim.md) | Goggles 3 + Avata 2 GFSK S13 stick frame, mode-switch/arm gestures and nRF52840 RC simulator |
 | [Display and mods](mods-and-ui/README.md) | Compositor, module lifecycle and comparisons |
 | [Boot and recovery](root-and-security/README.md) | Device-specific observations and recovery research |
