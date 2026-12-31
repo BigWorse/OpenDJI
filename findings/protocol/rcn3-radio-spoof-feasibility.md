@@ -9,7 +9,16 @@ as an immediate action.
 (historical track worktree: `/home/lenny/.opendji-safe/rc-n3-live-20261225/tracks/radio-spoof-feasibility`)  
 **Companion model/tests:** [`tools/controllers/rcn3_radio_model/`](../../tools/controllers/rcn3_radio_model/model.py)  
 **Revision note:** 2026-12-27 fixes from adversarial review
-`reviews/radio-spoof-review.md` (H1, H2, M1–M6, L1–L5).
+`reviews/radio-spoof-review.md` (H1, H2, M1–M6, L1–L5).  
+**Update 2026-12-31:** RC-N3-as-FPV-RC3/Motion-3 over radio remains
+unproven/blocked, but the priority changed: live bench work found that 13-byte
+`0x01/0x02` sent to host `0x0e00` (Sparrow2 HIGH_TRA) drives Neo 2 O4
+mode/sticks without RC3 radio spoofing (props off, motors off; see
+`odji-rc-spoof` and integration PR #150 status page
+`findings/controllers/neo2-elrs-rc-bridge-status.md`). Merged PR #129
+(`findings/rc-gfsk-fpv3-sim.md`, S13/mode-3/mode-4, nRF52840 simulator) and the
+RC Bridge `1403` static handoff add separate alternative paths with their own
+hardware/recovery gates. Do not treat any of these as flight authorization.
 
 ---
 

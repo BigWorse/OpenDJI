@@ -1,6 +1,7 @@
 # Adversariell bedömning: Goggles UI/state-spoof för RC3/Manual (Track 4)
 
 **Datum:** 2026-12-27 (uppdaterad efter review; mergad från `track/goggles-ui-spoof` till `prep/o4-final`)  
+**Uppdatering 2026-12-31 (LIVE/STATUS):** Live-arbetet har flyttat vidare: `0x01/0x02` till host `0x0e00` (Sparrow2 HIGH_TRA) är den live-verifierade Neo 2 O4-vägen (props off, Normal/Sport/Manual); den lokala `SpecialManager`/`0x1c00`-vägen som denna offline-modul modellerar är UI/OSD-only. Den härdade modulen och cage-planen ligger i <https://github.com/LAP87/odji-rc-spoof> (bench-only, ej flight-safe). Denna Tracks offline-simulator och adversariella review är fortfarande användbara för logikgranskning; den gamla live-modulen är **superseded** för live-bruk. Se `findings/controllers/neo2-elrs-rc-bridge-status.md` i integrations-PR #150.  
 **Omfattning:** offline/statisk analys och host-tester. Ingen hårdvara, USB, ADB,
 `/dev`-öppning, RF eller skrivning till goggles/RC/N3/G2/G3/O4 har använts.
 **Etiketter:** **LIVE** = observerat på enhet i tidigare spår; **STATIC** =
