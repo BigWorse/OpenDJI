@@ -46,6 +46,9 @@ For DJI Goggles 2 (G2, `ZV900`), see the [Pigeon tools](pigeon/README.md) and [G
 - `tools/controllers/rcn3_usb_validate.py` — RC-N3/RC151 USB-DUML raw and LogicLink-wrapper offline validator; fixtures in `tools/controllers/tests/fixtures/rcn3_usb/`. See [RC-N3 USB evidence matrix](../findings/controllers/rcn3-usb-evidence-matrix.md).
 - `tools/controllers/tests/test_rc_usb_probe.py` — host tests for the controller USB probe, including refusal of forbidden `00/0B` reboot probe.
 
+### `tools/ghidra/` — Offline Ghidra helper scripts
+- [`tools/ghidra/README.md`](ghidra/README.md) — `ExportSummary.java` plus raw Cortex-M vector/seed/xref helpers used for offline firmware RE (e.g. N3 `1403`); no device access.
+
 ### `tools/rc-gfsk-fpv3-sim/` — nRF52840 FPV3 GFSK RC Simulator
 - [`tools/rc-gfsk-fpv3-sim/README.md`](rc-gfsk-fpv3-sim/README.md) — bare-metal Seeed XIAO nRF52840 RC-side simulator for the FPV3 2.4 GHz GFSK link (S13 stick/button block, 0x0605 calibration stream, USB CDC console); protocol notes in [FPV3 GFSK RC link](../findings/rc-gfsk-fpv3-sim.md).
 - `tools/rc-gfsk-fpv3-sim/build_zig.py` — portable `zig cc` build (or `make ZIG=1`); `build_xiao.py` targets the XIAO UF2 layout.
