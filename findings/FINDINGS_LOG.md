@@ -4,6 +4,14 @@ Newest first. Status: ✅ live-verified on hardware · ⚠️ static / host-veri
 
 ---
 
+## 2027-01-01
+
+See [1 January 2027](log/2027-01-01.md).
+
+| Finding | Status | Source |
+|---|---|---|
+| **N3 `1403` nRF52810 firmware-internal RE and Ghidra helpers merged; Neo 2/ELRS status synced to `odji-rc-spoof` 1.1.0 / N3 fw1500.** `1403` is the goggles' controller/RC GFSK link modem (polls, encrypted S13, pairing/AES-CCM); the `KEY:` log string is referenced and logs only key/IV prefixes; N3 fw1100/1300/1500 `1403` app is the same 87,512 B image. Live bench/cage results for the `0x0e00` path are recorded (props-off SF/C2, Normal/Sport CSC, Normal landings, Sport flight ending in a small-cage wall impact, pilot-verified axes); `neo2-rc-handoff`/failsafe/RTH and product 1.0.0 deploy/cage validation remain open; N3 fw1500 uses the native Tinkerglass preload (`tg boot` off) with full Manual flags set. | **STATIC** RE + **LIVE** prior bench/cage reference | [GFSK 1403 RE](sdr/gfsk-1403-nrf52810-re.md), [RC Bridge handoff](controllers/rc-bridge-nrf-handoff.md), [Neo 2/ELRS status](controllers/neo2-elrs-rc-bridge-status.md), [FPV3 GFSK RC link](rc-gfsk-fpv3-sim.md) |
+
 ## 2026-12-31
 
 See [31 December 2026](log/2026-12-31.md).

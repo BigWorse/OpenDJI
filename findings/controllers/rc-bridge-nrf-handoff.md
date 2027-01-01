@@ -76,6 +76,15 @@ interrupts to its fault handler.
 The FPV3 GFSK S13 frame and nRF52840 simulator are recorded separately in
 [FPV3 GFSK RC link](../rc-gfsk-fpv3-sim.md). The live Neo 2/O4 path and current
 offline track status are summarized in
-[Neo 2 / ELRS / RC Bridge status](neo2-elrs-rc-bridge-status.md). All work here
-remains **STATIC/HYPOTHESIS** until owner-gated bench verification; no flash or
-RF action is authorized by this page.
+[Neo 2 / ELRS / RC Bridge status](neo2-elrs-rc-bridge-status.md).
+
+**Firmware-internal follow-up:** [GFSK `1403` nRF52810 RE](../sdr/gfsk-1403-nrf52810-re.md)
+extends this comparison from the N3 `1403` application itself and corrects the
+older `radio-control-and-telemetry.md` §5 note: `1403` is the goggles'
+controller/RC GFSK link modem (polls, encrypted S13, pairing), and the `KEY:`
+log string is referenced (logging only key/IV prefixes, not a cleartext key).
+The N3 fw1100/1300/1500 `1403` app is bit-identical (87,512 B). N3 port and
+recovery still remain untested hardware gates.
+
+All work here remains **STATIC/HYPOTHESIS** until owner-gated bench
+verification; no flash or RF action is authorized by this page.
